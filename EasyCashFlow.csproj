@@ -28,6 +28,10 @@
          pubblicazione include 13 cartelle di lingue (cs, de, es, ...), circa 9 MB inutili -->
     <SatelliteResourceLanguages>it</SatelliteResourceLanguages>
 
+    <!-- i prototipi (per esempio quello dell'IA locale, sul ramo ia-locale) sono progetti a parte, con i
+         loro sorgenti: non entrano nella compilazione del programma -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Prototipi\**</DefaultItemExcludes>
+
     <!-- icona dell'eseguibile: Esplora file e barra delle applicazioni -->
     <ApplicationIcon>Assets\easycashflow.ico</ApplicationIcon>
   </PropertyGroup>

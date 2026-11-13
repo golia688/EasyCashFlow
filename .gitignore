@@ -27,3 +27,7 @@ preferenze.json
 
 # Script di servizio
 __pycache__/
+
+# Prototipi (per esempio l'IA locale, ramo ia-locale): vivono sui loro rami. Qui la cartella resta sul disco
+# con i modelli, gli export veri dell'utente e i file di compilazione, che non devono mai entrare in main
+Prototipi/

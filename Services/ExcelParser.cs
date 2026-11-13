@@ -304,11 +304,23 @@ public static class ExcelParser
     [
         (R(@"STIPENDI|EMOLUMENT|PENSIONE|RETRIBUZ|CEDOLINO"), "27", null),
         (R(@"GIRO ?CONTO|GIROFONDI|TRASFERIMENTO TRA (I )?(MIEI )?CONTI"), "34", "34"),
+        // le commissioni addebitate a parte ("COMMISSIONI SU BONIFICO") prima dei bonifici, che altrimenti le
+        // prendono (12/11); solo all'inizio della descrizione, perché alcune banche scrivono le commissioni
+        // anche dentro la descrizione del bonifico
+        (R(@"^\s*COMMISSION"), null, "16"),
+        // il canone e la quota annua di una carta sono spese, non pagamenti con la carta (12/11; prima "CANONE CARTA
+        // DI DEBITO" diventava un POS)
+        (R(@"(CANONE|QUOTA ANNU).*CARTA|CARTA.*(CANONE|QUOTA ANNU)"), null, "66"),
+        // la carta di credito prima dei pagamenti con la carta, che altrimenti prenderebbero "PAGAMENTO CARTA DI
+        // CREDITO" (12/11)
+        (R(@"CARTA DI CREDITO|ESTRATTO CONTO CARTA|SALDO CARTA"), null, "45"),
         (R(@"\bPOS\b|PAGO ?BANCOMAT|PAGAMENT[IO] (CON |TRAMITE )?BANCOMAT|PAGAMENTO (CON |TRAMITE )?CARTA|PAG\.? ?CARTA|CARTA DI DEBITO|CONTACTLESS|APPLE ?PAY|GOOGLE ?PAY"), "43", "43"),
         (R(@"PRELIEV|PRELEVAMENTO|\bATM\b"), null, "05"),
         // "BANCOMAT" senza "prelievo" è un pagamento con la carta (la categoria di BPER per gli acquisti)
         (R(@"BANCOMAT"), "43", "43"),
-        (R(@"CARTA DI CREDITO|ESTRATTO CONTO CARTA|SALDO CARTA"), null, "45"),
+        // la carta in generale, dopo i prelievi e la carta di credito: "Operazione carta ...", gli acquisti online;
+        // non il canone o le spese della carta, che vanno alle spese più sotto
+        (R(@"^(?!.*(CANONE|SPESE|COMMISSION|QUOTA ANNU|IMPOSTA|BOLLO)).*(\bCARTA\b|ACQUISTO ONLINE|E-?COMMERCE)"), "43", "43"),
         (R(@"BONIFICO.*ESTERO|ESTERO.*BONIFICO"), "ZI", "ZL"),
         (R(@"BONIFIC|\bBON\b|\bSCT\b|ISTANTANEO|INSTANT"), "48", "26"),
         // le commissioni di un addebito (per esempio di un'utenza) sono spese bancarie, non l'utenza
@@ -319,9 +331,13 @@ public static class ExcelParser
         (R(@"\bF24\b|IMPOST|\bBOLLO\b|TASSA|TRIBUT|AGENZIA DELLE ENTRATE"), "99", "19"),
         (R(@"ASSICURAZ|POLIZZA|AFFITTO|CANONE DI LOCAZIONE"), null, "17"),
         (R(@"INTERESS|CEDOL|DIVIDEND"), "18", "18"),
+        // gli investimenti (12/11), dopo cedole e dividendi: fondi e piani di accumulo, poi titoli
+        (R(@"FOND[OI] COMUN|\bPAC\b|SOTTOSCRIZIONE (DI )?(QUOTE|FOND)|\bSICAV\b|\bETF\b|RISCATTO QUOTE"), "ZH", "83"),
+        (R(@"\bTITOLI\b|\bBTP\b|\bBOT\b|OBBLIGAZION|\bAZIONI\b"), "70", "70"),
         (R(@"COMMISSION|CANONE|SPESE|COMPETENZE|COSTO"), null, "66"),
         (R(@"VERSAMENTO"), "78", null),
         (R(@"ASSEGN"), "Z2", "13"),
+        (R(@"PEDAGG|AUTOSTRAD"), null, "50"),
         (R(@"\bSDD\b|ADDEBITO DIRETTO|ADDEBITO SEPA|\bRID\b|DOMICILIAZ"), null, "50")
     ];
 
