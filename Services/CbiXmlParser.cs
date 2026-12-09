@@ -127,13 +127,14 @@ public class CbiXmlParser
             _log.Trace($"Riga {rigaStmt}: giornata {data:dd/MM/yyyy} del conto {Mascherato.Conto(conto)}, {giorno.Count} movimenti, " +
                        $"saldo iniziale {Mascherato.Importo(iniziale.Importo)}, finale {Mascherato.Importo(finale.Importo)}, " +
                        $"quadratura {(quadra ? "OK" : "NON OK")}");
-            giornate.Add(new CbiParser.Giornata(conto, data, iniziale.Importo, finale.Importo, giorno.Count, quadra));
+            giornate.Add(CbiParser.Giornata.Di(conto, data, iniziale.Importo, finale.Importo, giorno));
         }
 
         if (giornate.Count == 0)
             throw new FileNonCbiException("Il file XML non contiene nessuna giornata (blocco Stmt): non ci sono movimenti da importare.");
 
-        CbiParser.ControllaSaldi(giornate, Avvisa);
+        var fuoriPeriodo = new List<GiornataFuoriPeriodo>();
+        CbiParser.ControllaSaldi(giornate, Avvisa, fuoriPeriodo);
 
         if (nonContabilizzati > 0)
             avvisi.Add($"{nonContabilizzati} movimenti non ancora contabilizzati dalla banca non sono stati importati: " +
@@ -150,7 +151,7 @@ public class CbiXmlParser
                    $"{scartati.Count} movimenti scartati, {avvisi.Count} avvisi");
 
         var saldi = giornate.Select(g => new SaldoGiornaliero(g.Conto, g.Data, g.Iniziale, g.Finale)).ToList();
-        return new RisultatoImportCbi(conti.Values.ToList(), movimenti, saldi, scartati, avvisi);
+        return new RisultatoImportCbi(conti.Values.ToList(), movimenti, saldi, scartati, avvisi, fuoriPeriodo);
     }
 
     // Il file si legge senza DTD e senza risorse esterne: un XML costruito apposta non può far leggere al

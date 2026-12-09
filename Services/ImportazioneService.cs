@@ -222,6 +222,8 @@ public class ImportazioneService
         var saldiSalvati = _database.SalvaSaldi(letto.Saldi);
         _log.Trace($"Saldi giornalieri salvati: {saldiSalvati}");
 
+        ControllaFuoriPeriodo(letto.FuoriPeriodo, avvisi);
+
         var divergenti = risultato.Scartati.Count(s => s.Motivo == MotivoScarto.ContenutoDiverso);
         if (divergenti > 0)
         {
@@ -264,6 +266,40 @@ public class ImportazioneService
 
         return esito;
     }
+
+    // Le prime giornate del file che non quadrano perché la banca ha lasciato fuori i movimenti con valuta prima
+    // dell'inizio dell'export (CbiParser.ControllaSaldi). Si guarda il database, con i movimenti appena salvati:
+    // se la giornata lì quadra, quei movimenti erano già arrivati con un export precedente e non manca niente;
+    // altrimenti l'avviso dice cosa manca, perché e come recuperarlo.
+    private void ControllaFuoriPeriodo(IReadOnlyList<GiornataFuoriPeriodo>? fuoriPeriodo, List<string> avvisi)
+    {
+        foreach (var g in fuoriPeriodo ?? [])
+        {
+            var cosa = g.Mancante < 0 ? "uscite" : "entrate";
+            var giorni = g.Dal == g.Al ? $"il {g.Dal:dd/MM/yyyy}" : $"dal {g.Dal:dd/MM/yyyy} al {g.Al:dd/MM/yyyy}";
+            if (g.Iniziale + _database.SommaMovimenti(g.Conto, g.Dal, g.Al) == g.Finale)
+            {
+                _log.Info($"Conto {Mascherato.Conto(g.Conto)}, {giorni}: nel file mancano {Mascherato.Importo(Math.Abs(g.Mancante))} € " +
+                          $"di {cosa} con valuta prima del {g.InizioFile:dd/MM/yyyy}, ma sono già nel database: i saldi tornano");
+                continue;
+            }
+
+            // giorni e importo stanno prima dei due punti: la finestra di importazione raggruppa gli avvisi con lo
+            // stesso testo e li mostra come dettaglio; la data tra parentesi nel testo non conta per il gruppo
+            var periodo = g.Dal == g.Al ? $"{g.Dal:dd/MM/yyyy}" : $"{g.Dal:dd/MM/yyyy} - {g.Al:dd/MM/yyyy}";
+            var testo = $"Conto {{0}}, {periodo} (mancano {{1}} € di {cosa}): " +
+                        (g.Salto ? "nel file mancano giornate intere e il saldo non continua. "
+                                 : "i movimenti non quadrano con i saldi. ") +
+                        "Probabilmente la banca ha lasciato fuori dall'export i movimenti con data valuta precedente " +
+                        $"all'inizio del file ({g.InizioFile:dd/MM/yyyy}), anche se contabilizzati dopo: capita con " +
+                        "pagamenti con carta, bolli e interessi. Per averli, importa un export che parta qualche giorno prima: " +
+                        "i movimenti già presenti non vengono caricati due volte.";
+            avvisi.Add(string.Format(testo, g.Conto, Math.Abs(g.Mancante).ToString("N2", Italiano)));
+            _log.Avviso(string.Format(testo, Mascherato.Conto(g.Conto), Mascherato.Importo(Math.Abs(g.Mancante))));
+        }
+    }
+
+    private static readonly System.Globalization.CultureInfo Italiano = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
 
     // il messaggio per l'utente se il file è di un tipo diverso da quello con cui si importa un suo conto
     private string? ContoDiUnAltroFormato(RisultatoImportCbi letto, FormatoExport formato)

@@ -195,6 +195,20 @@ I 183,60 € di differenza erano esattamente la somma di tre pagamenti con carta
 
 Il lettore riconosce il caso da tre condizioni insieme: la giornata **non ha movimenti**, il saldo finale è **uguale** a quello della giornata precedente, e solo il saldo iniziale è diverso. Allora dà un solo avviso: la banca ha tolto (o aggiunto) dal saldo iniziale quell'importo di operazioni non ancora contabilizzate, che verranno importate con un export successivo. In tutti gli altri casi restano gli avvisi di continuità e di quadratura.
 
+### Movimenti fuori periodo (09/12)
+
+Due export XML di un utente, fatti il 06/12 dai due conti della stessa banca, davano avvisi di quadratura e di continuità solo nei primi giorni del file. Il confronto con gli export più vecchi degli stessi giorni (dove tutto tornava) ha mostrato la causa: la banca **sceglie i movimenti dell'export per data valuta**, ma li mette nelle giornate **per data contabile**. Un movimento contabilizzato nei primi giorni del file con la valuta precedente al primo giorno resta fuori: pagamenti con carta (la valuta è il giorno dell'acquisto), bolli e interessi (valuta di fine trimestre).
+
+- Se nella giornata restano altri movimenti, la giornata c'è ma **non quadra** (saldi giusti, movimenti incompleti).
+- Se tutti i movimenti della giornata restano fuori, la giornata **sparisce dal file** e il saldo **non continua** da quella prima a quella dopo.
+
+I saldi invece sono giusti e continui: sono i movimenti a mancare. Il lettore riconosce il caso (`CbiParser.ControllaSaldi`) da due condizioni: la giornata, o il salto tra due giornate, è nei **primi 15 giorni** del file del conto, e **nessun movimento del conto** nel file ha la valuta prima del primo giorno (se ce ne fosse uno, la banca non filtrerebbe per valuta). Questi casi non diventano subito avvisi: il lettore li passa all'importazione (`RisultatoImportCbi.FuoriPeriodo`), che dopo aver salvato guarda il database (`ImportazioneService.ControllaFuoriPeriodo`):
+
+- se lì, con i movimenti di export precedenti, i saldi tornano (saldo iniziale + movimenti del database di quei giorni = saldo finale), non manca niente: nessun avviso, solo una riga nel log;
+- altrimenti l'avviso dice quanto manca, il motivo probabile e il rimedio: importare un export che parta qualche giorno prima (i movimenti già presenti non si caricano due volte).
+
+Nell'avviso i giorni e l'importo mancante stanno prima dei due punti, così la finestra di importazione raggruppa gli avvisi dello stesso tipo e li mostra come dettaglio.
+
 ## 7. Causali
 
 La causale del record 62 sono **due codici** (CBI-RND-001, par. 2.5):

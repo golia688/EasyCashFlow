@@ -553,6 +553,21 @@ public class DatabaseService
         return elenco;
     }
 
+    /// <summary>La somma dei movimenti salvati di un conto con data contabile tra le due date (comprese).</summary>
+    public decimal SommaMovimenti(string conto, DateOnly dal, DateOnly al)
+    {
+        using var connessione = Apri();
+        using var comando = connessione.CreateCommand();
+        comando.CommandText = """
+            SELECT COALESCE(SUM(ImportoCentesimi), 0) FROM Movimenti
+            WHERE Conto = $conto AND DataContabile BETWEEN $dal AND $al
+            """;
+        comando.Parameters.AddWithValue("$conto", conto);
+        comando.Parameters.AddWithValue("$dal", ScriviData(dal));
+        comando.Parameters.AddWithValue("$al", ScriviData(al));
+        return Convert.ToInt64(comando.ExecuteScalar()) / 100m;
+    }
+
     /// <summary>Prima e ultima data contabile, di tutti i conti o solo di quelli indicati
     /// (null se non ci sono movimenti).</summary>
     public (DateOnly Prima, DateOnly Ultima)? IntervalloMovimenti(IReadOnlyCollection<string>? conti = null)

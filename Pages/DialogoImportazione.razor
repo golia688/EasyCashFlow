@@ -249,8 +249,10 @@
     }
 
     // "Conto 0123…, 07/10/2026: il saldo iniziale non coincide … (06/10/2026): …" -> un gruppo per testo,
-    // con il nome del conto e la data come dettaglio; la data tra parentesi cambia da riga a riga e non conta
-    private static readonly Regex AvvisoDiUnaGiornata = new(@"^Conto (?<conto>\S+), (?<data>\d\d/\d\d/\d{4}): (?<testo>.+)$");
+    // con il nome del conto e la data come dettaglio; la data tra parentesi cambia da riga a riga e non conta.
+    // Quello che segue la data prima dei due punti fa parte del dettaglio: "05/10/2026 (mancano 95,68 € di
+    // uscite)", "02/10/2026 - 04/10/2026 (…)" (movimenti fuori periodo, dal 09/12).
+    private static readonly Regex AvvisoDiUnaGiornata = new(@"^Conto (?<conto>\S+), (?<data>\d\d/\d\d/\d{4}[^:]*): (?<testo>.+)$");
     private static readonly Regex DataTraParentesi = new(@"\s*\(\d\d/\d\d/\d{4}\)");
 
     private List<GruppoAvvisi> Raggruppa(IReadOnlyList<string> avvisi)

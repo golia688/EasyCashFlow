@@ -86,7 +86,18 @@ public record RisultatoImportCbi(
     IReadOnlyList<MovimentoCbi> Movimenti,
     IReadOnlyList<SaldoGiornaliero> Saldi,
     IReadOnlyList<RecordScartato> Scartati,
-    IReadOnlyList<string> Avvisi);
+    IReadOnlyList<string> Avvisi,
+    IReadOnlyList<GiornataFuoriPeriodo>? FuoriPeriodo = null);
+
+/// <summary>Giorni all'inizio del file i cui saldi non tornano perché la banca ha escluso dall'export i movimenti
+/// con data valuta precedente al giorno da cui parte il file (InizioFile), anche se contabilizzati dopo.
+/// Dal-Al: le date contabili interessate; una sola giornata che non quadra (Salto false), oppure le giornate
+/// sparite del tutto tra due giornate del file (Salto true: il saldo non continua). Iniziale e Finale: i saldi
+/// prima e dopo quei giorni; Mancante: quanto manca ai movimenti del file per arrivare al saldo finale
+/// (negativo = uscite mancanti). L'avviso lo decide l'importazione, dopo il salvataggio: se quei movimenti sono
+/// già nel database (da un export precedente) lì i saldi tornano e non c'è niente da segnalare (dal 09/12).</summary>
+public record GiornataFuoriPeriodo(string Conto, DateOnly Dal, DateOnly Al, DateOnly InizioFile, decimal Iniziale,
+    decimal Finale, decimal Mancante, bool Salto);
 
 public record RisultatoInserimento(
     int Inseriti,

@@ -33,7 +33,16 @@ public class CbiParser
     // ordine di data, perché le banche non scrivono tutte le giornate nello stesso ordine: c'è chi va
     // dalla più vecchia alla più recente e chi al contrario (export di un tester, 05/11/2026).
     // Serve anche al lettore XML (CbiXmlParser), che fa gli stessi controlli sui saldi.
-    internal record Giornata(string Conto, DateOnly Data, decimal Iniziale, decimal Finale, int Movimenti, bool Quadra);
+    // Somma: dei movimenti della giornata; PrimaValuta: la data valuta più vecchia tra i suoi movimenti.
+    internal record Giornata(string Conto, DateOnly Data, decimal Iniziale, decimal Finale, int Movimenti, decimal Somma,
+        DateOnly? PrimaValuta)
+    {
+        public bool Quadra => Iniziale + Somma == Finale;
+
+        public static Giornata Di(string conto, DateOnly data, decimal iniziale, decimal finale, List<MovimentoCbi> movimenti) =>
+            new(conto, data, iniziale, finale, movimenti.Count, movimenti.Sum(m => m.Importo),
+                movimenti.Count > 0 ? movimenti.Min(m => m.DataValuta) : null);
+    }
 
     public RisultatoImportCbi Leggi(IEnumerable<string> righe)
     {
@@ -221,7 +230,7 @@ public class CbiParser
                         _log.Trace($"Riga {numeroRiga}: fine giornata {dataGiorno:dd/MM/yyyy}, {giorno.Count} movimenti, " +
                                    $"saldo finale {Mascherato.Importo(saldoFinale)}, quadratura {(quadra ? "OK" : "NON OK")}");
                         movimenti.AddRange(giorno);
-                        giornate.Add(new Giornata(conto, dataGiorno, saldoIniziale, saldoFinale, giorno.Count, quadra));
+                        giornate.Add(Giornata.Di(conto, dataGiorno, saldoIniziale, saldoFinale, giorno));
                         giorno.Clear();
                         break;
 
@@ -248,7 +257,8 @@ public class CbiParser
             throw new FileNonCbiException("Il file è vuoto: non contiene nessun record CBI. " + NonCbi);
 
         ChiudiGiornataIncompleta();
-        ControllaSaldi(giornate, Avvisa);
+        var fuoriPeriodo = new List<GiornataFuoriPeriodo>();
+        ControllaSaldi(giornate, Avvisa, fuoriPeriodo);
 
         if (!trovatoEf)
             avvisi.Add("Il file non termina con il record di coda EF: potrebbe essere incompleto.");
@@ -262,7 +272,7 @@ public class CbiParser
                    $"{scartati.Count} righe scartate, {avvisi.Count} avvisi");
 
         var saldi = giornate.Select(g => new SaldoGiornaliero(g.Conto, g.Data, g.Iniziale, g.Finale)).ToList();
-        return new RisultatoImportCbi(conti.Values.ToList(), movimenti, saldi, scartati, avvisi);
+        return new RisultatoImportCbi(conti.Values.ToList(), movimenti, saldi, scartati, avvisi, fuoriPeriodo);
     }
 
     // Controlli formali su ogni riga, prima di interpretarla (dal 05/11/2026: prima un file qualunque veniva
@@ -306,13 +316,45 @@ public class CbiParser
     //   movimenti, quindi lo si dice.
     // - Operazioni non contabilizzate (export fatto in giornata): giornata senza movimenti, finale uguale
     //   a quello del giorno prima, solo l'iniziale diverso. È un solo fatto, con un solo avviso chiaro.
-    internal static void ControllaSaldi(List<Giornata> giornate, Action<string, string, decimal?> avvisa)
+    // - Movimenti fuori periodo (dal 09/12): certe banche scelgono i movimenti dell'export per data valuta, ma
+    //   li mettono nelle giornate per data contabile. Un movimento contabilizzato nei primi giorni del file
+    //   con valuta precedente al primo giorno (pagamenti con carta, bolli) resta fuori, e la sua giornata non
+    //   quadra (export di un utente del 06/12/2026: valute del 30/09 contabilizzate il 05/10 e il 07/10).
+    //   Se tutti i movimenti di una giornata restano fuori, manca la giornata intera e il saldo non continua
+    //   da quella prima a quella dopo (stesso giorno, altro conto: spariti il 02/10 e il 07/10).
+    //   Lo si riconosce così: è nei primi giorni del file e nessun movimento del conto nel file ha la valuta
+    //   prima del primo giorno. Non diventa un avviso qui: lo decide l'importazione, guardando se nel
+    //   database, con i movimenti di export precedenti, i saldi tornano.
+    internal const int GiorniFuoriPeriodo = 15;
+
+    internal static void ControllaSaldi(List<Giornata> giornate, Action<string, string, decimal?> avvisa,
+        List<GiornataFuoriPeriodo> fuoriPeriodo)
     {
         foreach (var delConto in giornate.GroupBy(g => g.Conto))
         {
+            var inizio = delConto.Min(g => g.Data);
+            var valute = delConto.Where(g => g.PrimaValuta is not null).Select(g => g.PrimaValuta!.Value).ToList();
+            var filtratoPerValuta = valute.Count > 0 && valute.Min() >= inizio;
+            bool FuoriPeriodo(DateOnly data) => filtratoPerValuta && data.DayNumber - inizio.DayNumber <= GiorniFuoriPeriodo;
+
             Giornata? precedente = null;
             foreach (var g in delConto.OrderBy(g => g.Data))
             {
+                var salto = precedente is not null && precedente.Finale != g.Iniziale;
+                if (FuoriPeriodo(g.Data) && (salto || !g.Quadra) &&
+                    !(g.Movimenti == 0 && precedente?.Finale == g.Finale))
+                {
+                    // le giornate sparite tra la precedente e questa, poi questa se non quadra
+                    if (salto)
+                        fuoriPeriodo.Add(new GiornataFuoriPeriodo(g.Conto, precedente!.Data.AddDays(1), g.Data.AddDays(-1),
+                            inizio, precedente.Finale, g.Iniziale, g.Iniziale - precedente.Finale, Salto: true));
+                    if (!g.Quadra)
+                        fuoriPeriodo.Add(new GiornataFuoriPeriodo(g.Conto, g.Data, g.Data, inizio, g.Iniziale, g.Finale,
+                            g.Finale - g.Iniziale - g.Somma, Salto: false));
+                    precedente = g;
+                    continue;
+                }
+
                 if (precedente is not null && g.Movimenti == 0 && precedente.Finale == g.Finale && g.Iniziale != g.Finale)
                 {
                     var differenza = g.Iniziale - g.Finale;
