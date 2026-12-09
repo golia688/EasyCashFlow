@@ -242,10 +242,12 @@
 
         @if (Log.Livello != LivelloLog.Normale)
         {
-            <MudText Typo="Typo.button" Class="mr-3"
-                     Color="@(Log.Livello == LivelloLog.Debug ? Color.Error : Color.Warning)">
-                LOG: @Log.Livello.ToString().ToUpperInvariant()
-            </MudText>
+            <MudTooltip Text="Il log registra importi, descrizioni e IBAN in chiaro: torna a Normale quando hai finito">
+                <MudText Typo="Typo.button" Class="mr-3"
+                         Color="@(Log.Livello == LivelloLog.Debug ? Color.Error : Color.Warning)">
+                    LOG: @Log.Livello.ToString().ToUpperInvariant() · DATI IN CHIARO
+                </MudText>
+            </MudTooltip>
         }
 
         @* Log, notifiche e aiuto come icone con il suggerimento (suggerimento del tester, 05/11) *@
@@ -255,9 +257,9 @@
             <MudMenuItem Icon="@IconaLivello(LivelloLog.Normale)"
                          OnClick="@(() => ImpostaLivello(LivelloLog.Normale))">Normale (solo scarti ed errori)</MudMenuItem>
             <MudMenuItem Icon="@IconaLivello(LivelloLog.Trace)"
-                         OnClick="@(() => ImpostaLivello(LivelloLog.Trace))">Trace importazione</MudMenuItem>
+                         OnClick="@(() => ImpostaLivello(LivelloLog.Trace))">Trace importazione (dati in chiaro)</MudMenuItem>
             <MudMenuItem Icon="@IconaLivello(LivelloLog.Debug)"
-                         OnClick="@(() => ImpostaLivello(LivelloLog.Debug))">Trace-debug (dettagliato)</MudMenuItem>
+                         OnClick="@(() => ImpostaLivello(LivelloLog.Debug))">Trace-debug (dettagliato, dati in chiaro)</MudMenuItem>
             <MudDivider />
             <MudMenuItem OnClick="@(() => Log.ApriFileCorrente())">Apri il file di log di oggi</MudMenuItem>
             <MudMenuItem OnClick="@(() => Log.ApriCartella())">Apri la cartella dei log</MudMenuItem>
@@ -915,23 +917,67 @@
             ? Impostazioni.Icona(nameof(Icons.Material.Filled.RadioButtonChecked))
             : Impostazioni.Icona(nameof(Icons.Material.Filled.RadioButtonUnchecked));
 
-    private void ImpostaLivello(LivelloLog livello)
+    // Trace e Trace-debug scrivono i dati in chiaro (dal 09/12): si entra solo dopo la conferma, e tornando a
+    // Normale si propone di cancellare i file di log in cui sono finiti (docs/07-sicurezza.md, 8.5)
+    private async Task ImpostaLivello(LivelloLog livello)
     {
+        if (livello == Log.Livello) return;
+
+        if (Log.Livello == LivelloLog.Normale)
+        {
+            var finestra = await Dialoghi.ShowAsync<DialogoLogInChiaro>("Log con i dati in chiaro",
+                new DialogParameters<DialogoLogInChiaro> { { d => d.Livello, livello } },
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+            if (await finestra.Result is not { Canceled: false })
+            {
+                Log.Debug("Cambio del livello di log annullato dall'utente");
+                return;
+            }
+        }
+
         Log.Livello = livello;
 
         switch (livello)
         {
             case LivelloLog.Normale:
-                Snackbar.Add("Log in modalità normale: vengono registrati solo record scartati ed errori.", Severity.Info);
+                Snackbar.Add("Log in modalità normale: vengono registrati solo record scartati ed errori, con i dati mascherati.", Severity.Info);
+                await ProponiCancellazioneLogInChiaro();
                 break;
             case LivelloLog.Trace:
-                Snackbar.Add("Trace attivo: durante l'importazione viene registrato tutto il flusso.", Severity.Info);
+                Snackbar.Add("Trace attivo, con i dati in chiaro: durante l'importazione viene registrato tutto il flusso, con i calcoli dei saldi.",
+                    Severity.Warning);
                 break;
             case LivelloLog.Debug:
-                Snackbar.Add("Trace-debug attivo: viene registrato tutto, con stack trace. Il file cresce in fretta: torna a Normale quando hai finito. Importi, descrizioni e IBAN restano comunque mascherati.",
+                Snackbar.Add("Trace-debug attivo, con i dati in chiaro: viene registrato tutto, con stack trace. Il file cresce in fretta: torna a Normale quando hai finito.",
                     Severity.Warning, o => o.RequireInteraction = true);
                 break;
         }
+    }
+
+    private async Task ProponiCancellazioneLogInChiaro()
+    {
+        var file = Log.FileConDatiInChiaro();
+        if (file.Count == 0) return;
+
+        var quali = file.Count == 1
+            ? $"Il file di log {System.IO.Path.GetFileName(file[0])} contiene"
+            : $"{file.Count} file di log (dal {System.IO.Path.GetFileName(file[0])} al {System.IO.Path.GetFileName(file[^1])}) contengono";
+        var cancella = await Dialoghi.ShowMessageBoxAsync("Cancellare i log con i dati in chiaro?",
+            $"{quali} importi, descrizioni e IBAN in chiaro. Se hai finito l'analisi, conviene cancellarli adesso: " +
+            "si cancellano i file interi, comprese le righe normali dello stesso giorno. Se li tieni, " +
+            "si cancellano da soli dopo i giorni di conservazione dei log (Impostazioni > Preferenze).",
+            yesText: "Cancella", cancelText: "Tienili");
+        if (cancella != true)
+        {
+            Log.Info($"Log con dati in chiaro tenuti dall'utente ({file.Count} file)");
+            return;
+        }
+
+        var (eliminati, nonEliminati) = Log.EliminaFileInChiaro();
+        Snackbar.Add(nonEliminati == 0
+                ? $"Cancellati {eliminati} file di log con i dati in chiaro."
+                : $"Cancellati {eliminati} file di log; {nonEliminati} non si possono cancellare, forse perché aperti in un altro programma: chiudilo e cancellali dalla cartella dei log.",
+            nonEliminati == 0 ? Severity.Success : Severity.Warning);
     }
 
     // Il pulsante di una notifica della campanella

@@ -7,9 +7,9 @@ namespace EasyCashFlow.Services;
 
 public enum LivelloLog
 {
-    Normale = 0,   // solo record scartati ed errori
-    Trace = 1,     // + flusso dell'importazione
-    Debug = 2      // + tutto il resto, con stack trace
+    Normale = 0,   // solo record scartati ed errori, dati mascherati
+    Trace = 1,     // + flusso dell'importazione e calcoli dei saldi, dati in chiaro (dal 09/12)
+    Debug = 2      // + tutto il resto, con stack trace, dati in chiaro
 }
 
 public class LogService
@@ -17,6 +17,11 @@ public class LogService
     private static readonly CultureInfo Italiano = CultureInfo.GetCultureInfo("it-IT");
     private readonly object _blocco = new();
     private LivelloLog _livello = LivelloLog.Normale;
+    private string? _fileSegnato;     // l'ultimo file in cui si è scritta la riga MarcaInChiaro
+
+    /// <summary>La riga che segna un file di log con dati in chiaro: la si scrive prima della prima riga in
+    /// chiaro di ogni file, e la cerca FileConDatiInChiaro.</summary>
+    public const string MarcaInChiaro = "DATI IN CHIARO";
 
     public string Cartella { get; }
 
@@ -46,7 +51,10 @@ public class LogService
             if (value == _livello) return;
             var precedente = _livello;
             _livello = value;
-            Scrivi("LIVELLO", $"Livello di log cambiato: {precedente} -> {value}");
+            // prima della riga del livello, così il segno dei dati in chiaro la precede
+            Mascherato.InChiaro = value != LivelloLog.Normale;
+            Scrivi("LIVELLO", $"Livello di log cambiato: {precedente} -> {value}" +
+                              (value == LivelloLog.Normale ? ": da qui i dati sono di nuovo mascherati" : ""));
             if (value == LivelloLog.Debug) ScriviInformazioniAmbiente();
         }
     }
@@ -71,7 +79,8 @@ public class LogService
             sb.Append(" | ").Append(Mascherato.Movimento(m));
 
         if (s.RigaOriginale is not null)
-            sb.Append($" | forma della riga ({s.RigaOriginale.TrimEnd().Length} car.): {Mascherato.Forma(s.RigaOriginale.TrimEnd())}");
+            sb.Append($" | {(Mascherato.InChiaro ? "riga" : "forma della riga")} ({s.RigaOriginale.TrimEnd().Length} car.): " +
+                      Mascherato.Forma(s.RigaOriginale.TrimEnd()));
 
         Scrivi("SCARTO", sb.ToString());
     }
@@ -140,6 +149,77 @@ public class LogService
         ScriviInformazioniAmbiente();
     }
 
+    /// <summary>La cartella di OneDrive che contiene quella dei log, o null: i log in chiaro finirebbero nel cloud.
+    /// Dalle variabili d'ambiente di OneDrive (personale e di lavoro) o, se mancano, da una cartella del
+    /// percorso che si chiama "OneDrive" o "OneDrive - …".</summary>
+    public string? CartellaOneDrive()
+    {
+        var cartella = Path.GetFullPath(Cartella);
+        foreach (var variabile in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" })
+            if (Environment.GetEnvironmentVariable(variabile) is { Length: > 0 } radice &&
+                cartella.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(radice)) + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+                return Mascherato.Percorso(radice);
+
+        var parti = cartella.Split(Path.DirectorySeparatorChar);
+        for (var i = 0; i < parti.Length; i++)
+            if (parti[i].Equals("OneDrive", StringComparison.OrdinalIgnoreCase) ||
+                parti[i].StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase))
+                return Mascherato.Percorso(string.Join(Path.DirectorySeparatorChar, parti[..(i + 1)]));
+        return null;
+    }
+
+    /// <summary>I file di log in cui sono finiti dati in chiaro (hanno la riga MarcaInChiaro), dal più vecchio.</summary>
+    public List<string> FileConDatiInChiaro()
+    {
+        var elenco = new List<string>();
+        lock (_blocco)
+        {
+            foreach (var percorso in Directory.EnumerateFiles(Cartella, "easycashflow-*.log").Order())
+            {
+                try
+                {
+                    if (File.ReadLines(percorso).Any(r => r.Contains($"[{MarcaInChiaro}]")))
+                        elenco.Add(percorso);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // illeggibile (aperto in modo esclusivo): non lo si conta
+                }
+            }
+        }
+        return elenco;
+    }
+
+    /// <summary>Cancella i file di log con dati in chiaro (anche quello di oggi, che poi riparte vuoto).
+    /// Restituisce quanti ne ha cancellati e quanti no (aperti in un altro programma).</summary>
+    public (int Eliminati, int NonEliminati) EliminaFileInChiaro()
+    {
+        int eliminati = 0, nonEliminati = 0;
+        var elenco = FileConDatiInChiaro();
+        lock (_blocco)
+        {
+            foreach (var percorso in elenco)
+            {
+                try
+                {
+                    File.Delete(percorso);
+                    eliminati++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    nonEliminati++;
+                }
+            }
+            _fileSegnato = null;
+        }
+
+        Info($"Cancellati i log con dati in chiaro ({eliminati} file)");
+        if (nonEliminati > 0)
+            Avviso($"{nonEliminati} file di log con dati in chiaro non cancellati (forse aperti in un altro programma): vanno cancellati a mano");
+        return (eliminati, nonEliminati);
+    }
+
     // ---- apertura dei file da menu ----
 
     public void ApriFileCorrente()
@@ -195,7 +275,19 @@ public class LogService
         try
         {
             lock (_blocco)
-                File.AppendAllText(PercorsoFileCorrente, riga + Environment.NewLine, Encoding.UTF8);
+            {
+                var percorso = PercorsoFileCorrente;
+                // la prima riga in chiaro di un file è preceduta dal segno (anche dopo la mezzanotte, nel file nuovo)
+                if (Mascherato.InChiaro && _fileSegnato != percorso)
+                {
+                    File.AppendAllText(percorso,
+                        $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} [{MarcaInChiaro}] " +
+                        "Da qui il log contiene importi, saldi, descrizioni, IBAN e numeri di conto in chiaro " +
+                        $"(livello {_livello}). Non mandarlo a nessuno senza averlo riletto." + Environment.NewLine, Encoding.UTF8);
+                    _fileSegnato = percorso;
+                }
+                File.AppendAllText(percorso, riga + Environment.NewLine, Encoding.UTF8);
+            }
         }
         catch (Exception ex)
         {

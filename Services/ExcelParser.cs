@@ -173,7 +173,8 @@ public static class ExcelParser
     }
 
     /// <summary>I movimenti del file per il conto scelto, con i saldi giornalieri che si possono ricavare.</summary>
-    public static RisultatoImportCbi Leggi(RichiestaExcel richiesta, CausaliImparate? imparate = null)
+    // traccia: il log Trace, per scrivere come si ricavano i saldi (null se il log non è in Trace)
+    public static RisultatoImportCbi Leggi(RichiestaExcel richiesta, CausaliImparate? imparate = null, Action<string>? traccia = null)
     {
         var conto = richiesta.Conto.Codice;
         var righe = Righe(richiesta.Tabella, richiesta.Abbinamento, imparate).ToList();
@@ -202,8 +203,8 @@ public static class ExcelParser
         }
 
         var saldi = richiesta.Abbinamento.Di(CampoExcel.Saldo).Count > 0
-            ? SaldiDallaColonna(conto, valide, avvisi)
-            : SaldiDalFinale(conto, valide, richiesta.SaldoFinale);
+            ? SaldiDallaColonna(conto, valide, avvisi, traccia)
+            : SaldiDalFinale(conto, valide, richiesta.SaldoFinale, traccia);
 
         if (saldi.Count == 0 && movimenti.Count > 0)
             avvisi.Add("Il file non ha la colonna del saldo e non hai indicato il saldo del conto: per questo periodo " +
@@ -246,29 +247,47 @@ public static class ExcelParser
 
     // Il saldo di una riga è quello dopo il movimento: il saldo finale della giornata è quello dell'ultimo
     // movimento del giorno, l'iniziale si ottiene togliendo i movimenti del giorno.
-    private static List<SaldoGiornaliero> SaldiDallaColonna(string conto, List<RigaExcel> righe, List<string> avvisi)
+    private static List<SaldoGiornaliero> SaldiDallaColonna(string conto, List<RigaExcel> righe, List<string> avvisi,
+        Action<string>? traccia)
     {
         var conSaldo = righe.Where(r => r.Saldo is not null).ToList();
-        if (conSaldo.Count == 0) return [];
+        if (conSaldo.Count == 0)
+        {
+            traccia?.Invoke("Saldi dalla colonna del saldo: nessuna riga ha il saldo");
+            return [];
+        }
 
         // dentro una giornata l'ordine del file può essere al contrario di quello tra i giorni: si sceglie quello
         // in cui ogni saldo torna con il precedente più l'importo
         var inAvanti = ConcordanzeSaldo(conSaldo);
         var conSaldoRovesciato = conSaldo.GroupBy(r => r.DataContabile).SelectMany(g => g.Reverse()).ToList();
-        if (ConcordanzeSaldo(conSaldoRovesciato) > inAvanti) conSaldo = conSaldoRovesciato;
+        var rovesciate = ConcordanzeSaldo(conSaldoRovesciato);
+        if (rovesciate > inAvanti) conSaldo = conSaldoRovesciato;
+        traccia?.Invoke($"Saldi dalla colonna del saldo ({conSaldo.Count} righe con il saldo): saldo precedente + importo = saldo " +
+                        $"in {inAvanti} righe con l'ordine del file, in {rovesciate} con l'ordine rovesciato dentro la giornata: " +
+                        $"si usa {(rovesciate > inAvanti ? "quello rovesciato" : "quello del file")}");
 
         var saldi = new List<SaldoGiornaliero>();
         foreach (var giorno in conSaldo.GroupBy(r => r.DataContabile!.Value))
         {
             var finale = giorno.Last().Saldo!.Value;
-            var movimentiDelGiorno = righe.Where(r => r.DataContabile == giorno.Key).Sum(r => r.Importo!.Value);
+            var importi = righe.Where(r => r.DataContabile == giorno.Key).Select(r => r.Importo!.Value).ToList();
+            var movimentiDelGiorno = importi.Sum();
             saldi.Add(new SaldoGiornaliero(conto, giorno.Key, finale - movimentiDelGiorno, finale));
+            traccia?.Invoke($"   {giorno.Key:dd/MM/yyyy}: finale {Mascherato.Importo(finale)} (saldo dell'ultima riga, riga " +
+                            $"{giorno.Last().Riga + 1}) - movimenti{string.Concat(importi.Select(i => " " + Mascherato.Importo(i)))} " +
+                            $"= iniziale {Mascherato.Importo(finale - movimentiDelGiorno)}");
         }
 
         for (var i = 1; i < saldi.Count; i++)
             if (saldi[i].SaldoIniziale != saldi[i - 1].SaldoFinale)
+            {
+                traccia?.Invoke($"   {saldi[i].Data:dd/MM/yyyy}: iniziale {Mascherato.Importo(saldi[i].SaldoIniziale)} diverso dal finale " +
+                                $"del {saldi[i - 1].Data:dd/MM/yyyy} {Mascherato.Importo(saldi[i - 1].SaldoFinale)}: SALTO di " +
+                                Mascherato.Importo(saldi[i].SaldoIniziale - saldi[i - 1].SaldoFinale));
                 avvisi.Add($"Conto {conto}, {saldi[i].Data:dd/MM/yyyy}: il saldo iniziale non coincide con il saldo finale " +
                            $"della giornata precedente ({saldi[i - 1].Data:dd/MM/yyyy}): potrebbero mancare dei movimenti");
+            }
         return saldi;
     }
 
@@ -281,14 +300,22 @@ public static class ExcelParser
     }
 
     // dal saldo dopo l'ultimo movimento, all'indietro giorno per giorno
-    private static List<SaldoGiornaliero> SaldiDalFinale(string conto, List<RigaExcel> righe, decimal? saldoFinale)
+    private static List<SaldoGiornaliero> SaldiDalFinale(string conto, List<RigaExcel> righe, decimal? saldoFinale,
+        Action<string>? traccia)
     {
-        if (saldoFinale is not { } saldo || righe.Count == 0) return [];
+        if (saldoFinale is not { } saldo || righe.Count == 0)
+        {
+            traccia?.Invoke("Saldi dal saldo finale indicato: " + (saldoFinale is null ? "saldo non indicato" : "nessun movimento"));
+            return [];
+        }
 
+        traccia?.Invoke($"Saldi all'indietro dal saldo finale indicato {Mascherato.Importo(saldo)}, giorno per giorno");
         var saldi = new List<SaldoGiornaliero>();
         foreach (var giorno in righe.GroupBy(r => r.DataContabile!.Value).OrderByDescending(g => g.Key))
         {
             var iniziale = saldo - giorno.Sum(r => r.Importo!.Value);
+            traccia?.Invoke($"   {giorno.Key:dd/MM/yyyy}: finale {Mascherato.Importo(saldo)} - movimenti" +
+                            $"{string.Concat(giorno.Select(r => " " + Mascherato.Importo(r.Importo!.Value)))} = iniziale {Mascherato.Importo(iniziale)}");
             saldi.Add(new SaldoGiornaliero(conto, giorno.Key, iniziale, saldo));
             saldo = iniziale;
         }

@@ -7,9 +7,11 @@ using EasyCashFlow.Models;
 namespace EasyCashFlow.Services;
 
 /// <summary>
-/// Come i dati dei movimenti si scrivono nel log (docs/07-sicurezza.md, sezione 8). Restano in chiaro
-/// solo date, codici delle causali, numeri di riga, lunghezze e conteggi; importi, testi, IBAN e conti
-/// si mascherano. Tutto il codice che scrive dati nel log passa da qui, così le regole sono uguali ovunque.
+/// Come i dati dei movimenti si scrivono nel log (docs/07-sicurezza.md, sezione 8). Al livello Normale
+/// restano in chiaro solo date, codici delle causali, numeri di riga, lunghezze e conteggi; importi, testi,
+/// IBAN e conti si mascherano. In Trace e Trace-debug (InChiaro, dal 09/12) tutto esce in chiaro, tranne il
+/// nome dell'utente di Windows nei percorsi. Tutto il codice che scrive dati nel log passa da qui, così le
+/// regole sono uguali ovunque.
 /// </summary>
 public static class Mascherato
 {
@@ -20,6 +22,12 @@ public static class Mascherato
     // Chiave dell'impronta: finché il database non fornisce la sua (ImpostaChiave), una casuale per
     // questa esecuzione. Prima di aprire il database nel log non finiscono dati dei movimenti.
     private static byte[] _chiave = RandomNumberGenerator.GetBytes(32);
+
+    private static volatile bool _inChiaro;
+
+    /// <summary>Vero in Trace e Trace-debug: i dati si scrivono come sono, per capire gli importi che non
+    /// tornano. Lo imposta LogService quando cambia il livello.</summary>
+    public static bool InChiaro { get => _inChiaro; set => _inChiaro = value; }
 
     /// <summary>La chiave salvata nel database: le impronte restano confrontabili tra un avvio e l'altro.</summary>
     public static void ImpostaChiave(byte[] chiave) => _chiave = chiave;
@@ -32,30 +40,31 @@ public static class Mascherato
     public static string Importo(decimal importo)
     {
         var testo = Math.Abs(importo).ToString("N2", Italiano);
-        return (importo < 0 ? "-" : importo > 0 ? "+" : "") + Regex.Replace(testo, @"\d", "#");
+        return (importo < 0 ? "-" : importo > 0 ? "+" : "") + (InChiaro ? testo : Regex.Replace(testo, @"\d", "#"));
     }
 
     /// <summary>Descrizioni, riferimenti, testo cercato: lunghezza e impronta.</summary>
     public static string Testo(string? testo) =>
-        string.IsNullOrEmpty(testo) ? "[vuoto]" : $"[{testo.Length} car. #{Impronta(testo)}]";
+        string.IsNullOrEmpty(testo) ? "[vuoto]" : InChiaro ? $"\"{testo}\"" : $"[{testo.Length} car. #{Impronta(testo)}]";
 
     /// <summary>Nomi scritti dall'utente (conti, gruppi): il tipo di nome e l'impronta.</summary>
     public static string Nome(string cosa, string? nome) =>
-        string.IsNullOrEmpty(nome) ? $"[{cosa} vuoto]" : $"[{cosa} #{Impronta(nome)}]";
+        string.IsNullOrEmpty(nome) ? $"[{cosa} vuoto]" : InChiaro ? $"[{cosa} \"{nome}\"]" : $"[{cosa} #{Impronta(nome)}]";
 
     /// <summary>Codice del conto (ABI + CAB + numero): solo le ultime 4 cifre.</summary>
     public static string Conto(string? codice) =>
-        string.IsNullOrEmpty(codice) ? "[conto vuoto]" : "…" + codice.Trim()[^Math.Min(4, codice.Trim().Length)..];
+        string.IsNullOrEmpty(codice) ? "[conto vuoto]" : InChiaro ? codice.Trim() : "…" + codice.Trim()[^Math.Min(4, codice.Trim().Length)..];
 
     /// <summary>IBAN: paese e ultime 4 cifre.</summary>
     public static string Iban(string? iban) =>
-        string.IsNullOrEmpty(iban) || iban.Length < 6 ? "non disponibile" : $"{iban[..2]}…{iban[^4..]}";
+        string.IsNullOrEmpty(iban) || iban.Length < 6 ? "non disponibile" : InChiaro ? iban : $"{iban[..2]}…{iban[^4..]}";
 
     /// <summary>Forma di un testo senza il contenuto: cifre → 9, lettere → X, il resto com'è.
     /// Per le righe del file CBI: si vede dove un campo ha il formato sbagliato.</summary>
     public static string Forma(string? testo)
     {
         if (string.IsNullOrEmpty(testo)) return "";
+        if (InChiaro) return testo;
         var sb = new StringBuilder(testo.Length);
         foreach (var c in testo)
             sb.Append(char.IsDigit(c) ? '9' : char.IsLetter(c) ? 'X' : c);
@@ -65,7 +74,7 @@ public static class Mascherato
     /// <summary>Messaggi delle eccezioni: .NET mette tra apici il valore che non ha saputo leggere
     /// ("The input string '12A' was not in a correct format"), che può essere un pezzo di importo o di testo.</summary>
     public static string Messaggio(string? messaggio) =>
-        messaggio is null ? "" : TraApici.Replace(messaggio, m => $"'{Forma(m.Groups[1].Value)}'");
+        messaggio is null ? "" : InChiaro ? messaggio : TraApici.Replace(messaggio, m => $"'{Forma(m.Groups[1].Value)}'");
 
     /// <summary>Percorsi: il nome dell'utente di Windows non finisce nel log.</summary>
     public static string Percorso(string? percorso)
@@ -82,7 +91,7 @@ public static class Mascherato
         $"descrizione {Testo(m.DescrizioneBreve)}, dettaglio {Testo(m.DescrizioneEstesa)}";
 
     /// <summary>La chiave di un movimento: la data in chiaro e l'impronta di tutta la chiave.</summary>
-    public static string Chiave(ChiaveMovimento k) =>
+    public static string Chiave(ChiaveMovimento k) => InChiaro ? k.ToString() :
         $"del {k.DataContabile:dd/MM/yyyy} #{Impronta($"{k.Conto}|{k.DataContabile:yyyy-MM-dd}|{k.Riferimento}|{k.Importo}")}";
 
     /// <summary>Un parametro di una query: date, numeri piccoli e codici delle causali in chiaro,

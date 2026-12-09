@@ -158,7 +158,8 @@ public class ImportazioneService
         if (richiesta is not null)
         {
             // le causali scelte dall'utente per descrizione valgono per i movimenti del file
-            letto = ExcelParser.Leggi(richiesta, new CausaliImparate(_database.CausaliImparate()));
+            letto = ExcelParser.Leggi(richiesta, new CausaliImparate(_database.CausaliImparate()),
+                _log.TraceAttivo ? _log.Trace : null);
             _log.Debug($"Excel: {letto.Movimenti.Count} movimenti, {letto.Scartati.Count} righe non valide, {letto.Saldi.Count} saldi giornalieri");
         }
         else if (formato == FormatoExport.Xml)
@@ -277,7 +278,14 @@ public class ImportazioneService
         {
             var cosa = g.Mancante < 0 ? "uscite" : "entrate";
             var giorni = g.Dal == g.Al ? $"il {g.Dal:dd/MM/yyyy}" : $"dal {g.Dal:dd/MM/yyyy} al {g.Al:dd/MM/yyyy}";
-            if (g.Iniziale + _database.SommaMovimenti(g.Conto, g.Dal, g.Al) == g.Finale)
+            var nelDatabase = _database.SommaMovimenti(g.Conto, g.Dal, g.Al);
+            _log.Trace($"Fuori periodo, conto {Mascherato.Conto(g.Conto)}, {giorni}" + (g.Salto ? " (giornate assenti dal file)" : "") +
+                       $": nel file mancano {Mascherato.Importo(g.Mancante)}; nel database, con i movimenti appena salvati, " +
+                       $"iniziale {Mascherato.Importo(g.Iniziale)} + movimenti {Mascherato.Importo(nelDatabase)} = " +
+                       $"{Mascherato.Importo(g.Iniziale + nelDatabase)}, finale {Mascherato.Importo(g.Finale)}: " +
+                       (g.Iniziale + nelDatabase == g.Finale ? "i saldi tornano, nessun avviso"
+                           : $"mancano ancora {Mascherato.Importo(g.Finale - g.Iniziale - nelDatabase)}, avviso"));
+            if (g.Iniziale + nelDatabase == g.Finale)
             {
                 _log.Info($"Conto {Mascherato.Conto(g.Conto)}, {giorni}: nel file mancano {Mascherato.Importo(Math.Abs(g.Mancante))} € " +
                           $"di {cosa} con valuta prima del {g.InizioFile:dd/MM/yyyy}, ma sono già nel database: i saldi tornano");

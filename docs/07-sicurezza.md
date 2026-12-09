@@ -198,7 +198,7 @@ Da qui in poi lo schema del database parte dalla 0.9.3: un cambiamento futuro al
 
 ## 8. I log
 
-**Stato (02/11): fatto.** I log vecchi non si puliscono dal programma (8.4). Le regole sono nella classe `Services/Mascherato.cs`; l'esito della prova è in 8.6.
+**Stato (02/11): fatto.** Dal 09/12 il mascheramento vale solo al livello Normale: Trace e Trace-debug scrivono i dati in chiaro, dopo una conferma (8.5). I log vecchi non si puliscono dal programma (8.4). Le regole sono nella classe `Services/Mascherato.cs`; l'esito della prova è in 8.6.
 
 ### 8.1 Il principio
 
@@ -256,7 +256,24 @@ I file in `log` scritti dalle versioni precedenti contengono tutto in chiaro. Il
 
 ### 8.5 Livelli del log
 
-Le regole valgono a **ogni livello**, compresi Trace e Trace-debug: anche lì il log non contiene dati in chiaro. Il messaggio che avvisava che Trace-debug "contiene dati personali" ora dice che importi, descrizioni e IBAN restano mascherati.
+**Fino all'08/12** le regole valevano a ogni livello, compresi Trace e Trace-debug.
+
+**Dal 09/12 (chiesto dall'utente) Trace e Trace-debug scrivono i dati in chiaro.** Con gli importi mascherati non si riusciva a capire un avviso di quadratura: la forma `+##.###,##` dice che c'è un saldo, non quanto manca. Il livello Normale resta mascherato come prima. La scelta è dell'utente, che la fa per un'analisi e poi torna indietro:
+
+- **Un solo interruttore.** `Mascherato.InChiaro`, impostato da `LogService` quando cambia il livello (vero in Trace e Trace-debug). Le funzioni di `Mascherato` restituiscono i dati come sono: importi con le cifre, testi tra virgolette, IBAN e codici del conto completi, righe del file, messaggi delle eccezioni, chiavi dei movimenti, parametri SQL. Resta mascherato solo il nome dell'utente di Windows nei percorsi, che non serve a capire gli importi. Il codice che scrive nel log non cambia.
+- **Il segno nei file.** Prima della prima riga in chiaro di ogni file, anche nel file nuovo dopo la mezzanotte, il log scrive una riga `[DATI IN CHIARO]`. Così si sa quali file contengono dati (`LogService.FileConDatiInChiaro`).
+- **Conferma prima di entrare.** Scegliendo Trace o Trace-debug dal menu del log si apre una finestra (`DialogoLogInChiaro`) che elenca cosa finisce nel log e mostra la cartella dei log. Se la cartella è dentro OneDrive, avvisa che i log vengono copiati nel cloud (il database no: è cifrato). Finché il livello non è Normale, la barra in alto mostra "LOG: TRACE · DATI IN CHIARO".
+- **Proposta di cancellare all'uscita.** Tornando a Normale, se ci sono file con il segno, il programma propone di cancellarli (`LogService.EliminaFileInChiaro`), interi, comprese le righe normali dello stesso giorno. Se l'utente li tiene, si cancellano con gli altri dopo i giorni di conservazione.
+- **Il livello non si salva.** A ogni avvio il log riparte da Normale, quindi non si resta in chiaro senza saperlo.
+
+**Cosa si scrive in più in Trace** per i saldi (`CbiParser.ControllaSaldi`, `CalcoloQuadratura`, `ExcelParser`, `ImportazioneService.ControllaFuoriPeriodo`):
+- per ogni giornata, il calcolo: saldo iniziale + ogni movimento (con la valuta) = calcolato, il saldo finale e la differenza;
+- per ogni conto, il ragionamento sui movimenti "fuori periodo" (documento 05, sezione 6), passo per passo: cosa sono, il primo giorno del file, la valuta più vecchia e in quale giornata, cosa se ne ricava (e cosa non dimostra), la conclusione per le giornate che seguono;
+- per ogni giornata, il confronto con il finale del giorno prima (continuità) e, se qualcosa non torna, la decisione con il motivo (fuori periodo perché…, oppure avviso normale perché…);
+- per i giorni fuori periodo, il controllo sul database: la somma dei movimenti salvati e se i saldi tornano;
+- per i file Excel, come si ricavano i saldi: dalla colonna del saldo (con l'ordine scelto dentro la giornata) o all'indietro dal saldo finale indicato.
+
+Provato il 09/12 con gli export veri, su un database e un log di prova: in Normale l'IBAN non compare; in Trace compaiono il segno prima del cambio di livello, l'IBAN, il calcolo della quadratura con l'importo mancante, il controllo dei saldi e quello sul database; tornati a Normale, l'altro conto è di nuovo mascherato; la cancellazione toglie il file segnato (10 verifiche su 10).
 
 ### 8.6 Come è stato realizzato e verificato (02/11)
 

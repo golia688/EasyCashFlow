@@ -1,0 +1,47 @@
+@using MudBlazor
+@using EasyCashFlow.Services
+@inject LogService Log
+@inject ImpostazioniService Impostazioni
+
+@* Conferma prima di passare il log a Trace o Trace-debug (dal 09/12): da lì i dati dei movimenti si scrivono in
+   chiaro (docs/07-sicurezza.md, 8.5). Dice cosa finisce nel log, dove sta la cartella e se è dentro OneDrive. *@
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body1">
+            Con il livello <b>@(Livello == LivelloLog.Debug ? "Trace-debug" : "Trace importazione")</b> il log registra
+            tutto quello che serve per capire un importo che non torna, <b>senza mascherare niente</b>:
+        </MudText>
+        <ul class="mud-typography-body2 mt-2 mb-2 ml-6">
+            <li>importi dei movimenti e saldi di ogni giornata, con tutti i calcoli della quadratura;</li>
+            <li>descrizioni e riferimenti dei movimenti, e le righe dei file importati;</li>
+            <li>IBAN e numeri di conto, e i nomi che hai dato a conti e gruppi.</li>
+        </ul>
+
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">I file di log sono in questa cartella:</MudText>
+        <MudText Typo="Typo.body2" Class="mb-3" Style="font-family: Consolas, monospace; word-break: break-all;">@Log.Cartella</MudText>
+
+        @if (Log.CartellaOneDrive() is { } oneDrive)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-3" Icon="@Impostazioni.Icona(nameof(Icons.Material.Filled.CloudSync))">
+                <b>La cartella è dentro OneDrive</b> (@oneDrive): i log con i dati in chiaro vengono copiati anche nel cloud,
+                come gli altri file della cartella. Il database invece è cifrato.
+            </MudAlert>
+        }
+
+        <MudAlert Severity="Severity.Info" Dense="true">
+            Torna a <b>Normale</b> quando hai finito: il programma ti proporrà di cancellare i log con i dati in chiaro.
+            Alla prossima apertura il log riparte comunque da Normale. Prima di mandare un log a qualcuno, rileggilo.
+        </MudAlert>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="() => Dialogo.Cancel()">Annulla</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                   OnClick="() => Dialogo.Close(DialogResult.Ok(true))">Attiva con i dati in chiaro</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialogo { get; set; } = default!;
+
+    [Parameter, EditorRequired] public LivelloLog Livello { get; set; }
+}

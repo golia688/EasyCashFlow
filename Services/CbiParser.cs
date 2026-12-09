@@ -180,7 +180,7 @@ public class CbiParser
                             giorno.Add(movimento);
                             numeroUltimo = numero;
                             _log.Trace($"Riga {numeroRiga}: movimento {numero} del {movimento.DataContabile:dd/MM/yyyy}, " +
-                                       $"importo {Mascherato.Importo(movimento.Importo)}, causale {movimento.Causale}, " +
+                                       $"valuta {movimento.DataValuta:dd/MM/yyyy}, importo {Mascherato.Importo(movimento.Importo)}, causale {movimento.Causale}, " +
                                        $"rif. {Mascherato.Testo(movimento.Riferimento)}, descrizione {Mascherato.Testo(movimento.DescrizioneBreve)}");
                         }
                         catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
@@ -229,6 +229,8 @@ public class CbiParser
 
                         _log.Trace($"Riga {numeroRiga}: fine giornata {dataGiorno:dd/MM/yyyy}, {giorno.Count} movimenti, " +
                                    $"saldo finale {Mascherato.Importo(saldoFinale)}, quadratura {(quadra ? "OK" : "NON OK")}");
+                        if (_log.TraceAttivo)
+                            _log.Trace("   " + CalcoloQuadratura(saldoIniziale, giorno, saldoFinale));
                         movimenti.AddRange(giorno);
                         giornate.Add(Giornata.Di(conto, dataGiorno, saldoIniziale, saldoFinale, giorno));
                         giorno.Clear();
@@ -258,7 +260,7 @@ public class CbiParser
 
         ChiudiGiornataIncompleta();
         var fuoriPeriodo = new List<GiornataFuoriPeriodo>();
-        ControllaSaldi(giornate, Avvisa, fuoriPeriodo);
+        ControllaSaldi(giornate, Avvisa, fuoriPeriodo, _log.TraceAttivo ? _log.Trace : null);
 
         if (!trovatoEf)
             avvisi.Add("Il file non termina con il record di coda EF: potrebbe essere incompleto.");
@@ -327,8 +329,65 @@ public class CbiParser
     //   database, con i movimenti di export precedenti, i saldi tornano.
     internal const int GiorniFuoriPeriodo = 15;
 
+    /// <summary>Il calcolo della quadratura di una giornata, per il log: iniziale + ogni movimento = atteso,
+    /// confrontato con il finale.</summary>
+    internal static string CalcoloQuadratura(decimal iniziale, IReadOnlyCollection<MovimentoCbi> movimenti, decimal finale)
+    {
+        var atteso = iniziale + movimenti.Sum(m => m.Importo);
+        var termini = string.Concat(movimenti.Select(m => $" {Mascherato.Importo(m.Importo)} (valuta {m.DataValuta:dd/MM})"));
+        return $"quadratura: iniziale {Mascherato.Importo(iniziale)}{termini} = {Mascherato.Importo(atteso)}; " +
+               $"finale {Mascherato.Importo(finale)}; differenza (finale - calcolato) {Mascherato.Importo(finale - atteso)}";
+    }
+
+    // Il ragionamento sui movimenti fuori periodo di un conto, passo per passo, per il log Trace: da quali dati
+    // parte, cosa ne ricava e cosa vale per le giornate che seguono.
+    private static void TracciaFuoriPeriodo(Action<string> traccia, string conto, List<Giornata> delConto, DateOnly inizio,
+        bool filtratoPerValuta)
+    {
+        var fine = inizio.AddDays(GiorniFuoriPeriodo);
+        var movimenti = delConto.Sum(g => g.Movimenti);
+        traccia($"Controllo dei saldi del conto {Mascherato.Conto(conto)}: {delConto.Count} giornate, dal {inizio:dd/MM/yyyy} " +
+                $"al {delConto.Max(g => g.Data):dd/MM/yyyy} (date contabili), {movimenti} movimenti.");
+        traccia("   Movimenti fuori periodo: alcune banche scelgono i movimenti dell'export per DATA VALUTA (dal primo giorno " +
+                "in poi) ma li mettono nelle giornate per DATA CONTABILE. Allora un movimento contabilizzato nei primi giorni " +
+                "con la valuta precedente al primo giorno (pagamenti con carta, bolli, interessi) resta fuori dal file, " +
+                "e i saldi della sua giornata non tornano. Il programma cerca se è il caso di questo file:");
+        traccia($"   1. Primo giorno del file (la data contabile più vecchia): {inizio:dd/MM/yyyy}.");
+
+        // la giornata con la valuta più vecchia
+        var piuVecchia = delConto.Where(g => g.PrimaValuta is not null).MinBy(g => g.PrimaValuta);
+        if (piuVecchia is null)
+        {
+            traccia("   2. Nel file non ci sono movimenti di questo conto: non c'è niente da cercare, nessuna giornata è fuori periodo.");
+            return;
+        }
+        traccia($"   2. Data valuta più vecchia tra i {movimenti} movimenti: {piuVecchia.PrimaValuta:dd/MM/yyyy}, " +
+                $"in un movimento contabilizzato il {piuVecchia.Data:dd/MM/yyyy}.");
+
+        if (!filtratoPerValuta)
+        {
+            traccia($"   3. Il {piuVecchia.PrimaValuta:dd/MM/yyyy} è PRIMA del primo giorno ({inizio:dd/MM/yyyy}): la banca ha messo nel " +
+                    "file anche movimenti con la valuta precedente, quindi non li ha scelti per data valuta.");
+            traccia("   4. Conclusione: nessuna giornata è fuori periodo. Una giornata che non quadra o un saldo che non continua " +
+                    "danno l'avviso normale.");
+            return;
+        }
+        traccia($"   3. Il {piuVecchia.PrimaValuta:dd/MM/yyyy} NON è prima del primo giorno ({inizio:dd/MM/yyyy}): nessun movimento " +
+                "del file ha la valuta precedente all'inizio. In un export completo di solito qualcuno c'è, perché tra i movimenti " +
+                "contabilizzati nei primi giorni molti hanno la valuta di qualche giorno prima. Se non ce n'è nessuno, " +
+                $"probabilmente la banca ha scelto i movimenti per data valuta, dal {inizio:dd/MM/yyyy}, e quelli contabilizzati " +
+                "dopo con la valuta precedente sono rimasti fuori. Da solo non lo dimostra (può anche darsi che non ce ne " +
+                "fossero): lo dicono i saldi, giornata per giornata.");
+        traccia($"   4. Conclusione: fino al {fine:dd/MM/yyyy} (i primi {GiorniFuoriPeriodo} giorni, oltre i quali la valuta di " +
+                "un movimento non arriva così indietro) una giornata che non quadra, o un saldo che non continua da una " +
+                "giornata all'altra, si considera fuori periodo: l'avviso lo decide l'importazione, guardando se nel database, " +
+                $"con i movimenti di export precedenti, i saldi tornano. Dopo il {fine:dd/MM/yyyy} vale l'avviso normale.");
+        traccia("   Le giornate, una per una:");
+    }
+
+    // traccia: il log Trace, per scrivere ogni passo dei controlli (null se il log non è in Trace)
     internal static void ControllaSaldi(List<Giornata> giornate, Action<string, string, decimal?> avvisa,
-        List<GiornataFuoriPeriodo> fuoriPeriodo)
+        List<GiornataFuoriPeriodo> fuoriPeriodo, Action<string>? traccia = null)
     {
         foreach (var delConto in giornate.GroupBy(g => g.Conto))
         {
@@ -337,10 +396,22 @@ public class CbiParser
             var filtratoPerValuta = valute.Count > 0 && valute.Min() >= inizio;
             bool FuoriPeriodo(DateOnly data) => filtratoPerValuta && data.DayNumber - inizio.DayNumber <= GiorniFuoriPeriodo;
 
+            if (traccia is not null)
+                TracciaFuoriPeriodo(traccia, delConto.Key, delConto.ToList(), inizio, filtratoPerValuta);
+
             Giornata? precedente = null;
             foreach (var g in delConto.OrderBy(g => g.Data))
             {
                 var salto = precedente is not null && precedente.Finale != g.Iniziale;
+                traccia?.Invoke($"   {g.Data:dd/MM/yyyy}: iniziale {Mascherato.Importo(g.Iniziale)} + movimenti {Mascherato.Importo(g.Somma)} " +
+                                $"({g.Movimenti}) = {Mascherato.Importo(g.Iniziale + g.Somma)}, finale {Mascherato.Importo(g.Finale)}: " +
+                                (g.Quadra ? "quadra" : $"NON quadra (mancano {Mascherato.Importo(g.Finale - g.Iniziale - g.Somma)})") +
+                                (precedente is null ? "; prima giornata del conto"
+                                    : salto ? $"; il finale del {precedente.Data:dd/MM/yyyy} era {Mascherato.Importo(precedente.Finale)}: " +
+                                              $"SALTO di {Mascherato.Importo(g.Iniziale - precedente.Finale)}"
+                                            : $"; continua dal finale del {precedente.Data:dd/MM/yyyy}") +
+                                (g.PrimaValuta is { } pv ? $"; valuta più vecchia {pv:dd/MM/yyyy}" : "") +
+                                $"; giorni dall'inizio {g.Data.DayNumber - inizio.DayNumber}");
                 if (FuoriPeriodo(g.Data) && (salto || !g.Quadra) &&
                     !(g.Movimenti == 0 && precedente?.Finale == g.Finale))
                 {
@@ -351,12 +422,18 @@ public class CbiParser
                     if (!g.Quadra)
                         fuoriPeriodo.Add(new GiornataFuoriPeriodo(g.Conto, g.Data, g.Data, inizio, g.Iniziale, g.Finale,
                             g.Finale - g.Iniziale - g.Somma, Salto: false));
+                    traccia?.Invoke($"      -> {(salto && !g.Quadra ? "il saldo non continua e la giornata non quadra" : salto ? "il saldo non continua" : "la giornata non quadra")}, " +
+                                    $"è al giorno {g.Data.DayNumber - inizio.DayNumber} dall'inizio (entro {GiorniFuoriPeriodo}) e il file " +
+                                    "non ha valute prima dell'inizio: FUORI PERIODO. Mancano movimenti con valuta precedente" +
+                                    (salto ? ", e le giornate tra le due sono sparite perché li avevano tutti così" : "") +
+                                    ". L'avviso lo decide l'importazione, guardando il database.");
                     precedente = g;
                     continue;
                 }
 
                 if (precedente is not null && g.Movimenti == 0 && precedente.Finale == g.Finale && g.Iniziale != g.Finale)
                 {
+                    traccia?.Invoke("      -> nessun movimento e finale uguale a quello del giorno prima: operazioni non ancora contabilizzate");
                     var differenza = g.Iniziale - g.Finale;
                     avvisa($"Conto {{conto}}, {g.Data:dd/MM/yyyy}: la banca ha " +
                            $"{(differenza < 0 ? "tolto dal" : "aggiunto al")} saldo iniziale " +
@@ -365,6 +442,11 @@ public class CbiParser
                 }
                 else
                 {
+                    if (salto || !g.Quadra)
+                        traccia?.Invoke("      -> non è fuori periodo perché " +
+                                        (!filtratoPerValuta ? "il file ha movimenti con la valuta prima dell'inizio"
+                                            : $"è al giorno {g.Data.DayNumber - inizio.DayNumber} dall'inizio, oltre i {GiorniFuoriPeriodo}") +
+                                        ": avviso normale");
                     if (precedente is not null && precedente.Finale != g.Iniziale)
                         avvisa($"Conto {{conto}}, {g.Data:dd/MM/yyyy}: il saldo iniziale non coincide con il saldo finale " +
                                $"della giornata precedente nel file ({precedente.Data:dd/MM/yyyy}): potrebbero mancare dei movimenti.",

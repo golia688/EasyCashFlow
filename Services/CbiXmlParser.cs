@@ -108,7 +108,7 @@ public class CbiXmlParser
                     giorno.Add(movimento);
                     letti.Add(new Letto(movimento, testo));
                     _log.Trace($"Riga {riga}: movimento del {movimento.DataContabile:dd/MM/yyyy}, " +
-                               $"importo {Mascherato.Importo(movimento.Importo)}, causale {movimento.Causale}, " +
+                               $"valuta {movimento.DataValuta:dd/MM/yyyy}, importo {Mascherato.Importo(movimento.Importo)}, causale {movimento.Causale}, " +
                                $"rif. {Mascherato.Testo(movimento.Riferimento)}, descrizione {Mascherato.Testo(testo)}");
                 }
                 catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
@@ -127,6 +127,8 @@ public class CbiXmlParser
             _log.Trace($"Riga {rigaStmt}: giornata {data:dd/MM/yyyy} del conto {Mascherato.Conto(conto)}, {giorno.Count} movimenti, " +
                        $"saldo iniziale {Mascherato.Importo(iniziale.Importo)}, finale {Mascherato.Importo(finale.Importo)}, " +
                        $"quadratura {(quadra ? "OK" : "NON OK")}");
+            if (_log.TraceAttivo)
+                _log.Trace("   " + CbiParser.CalcoloQuadratura(iniziale.Importo, giorno, finale.Importo));
             giornate.Add(CbiParser.Giornata.Di(conto, data, iniziale.Importo, finale.Importo, giorno));
         }
 
@@ -134,7 +136,7 @@ public class CbiXmlParser
             throw new FileNonCbiException("Il file XML non contiene nessuna giornata (blocco Stmt): non ci sono movimenti da importare.");
 
         var fuoriPeriodo = new List<GiornataFuoriPeriodo>();
-        CbiParser.ControllaSaldi(giornate, Avvisa, fuoriPeriodo);
+        CbiParser.ControllaSaldi(giornate, Avvisa, fuoriPeriodo, _log.TraceAttivo ? _log.Trace : null);
 
         if (nonContabilizzati > 0)
             avvisi.Add($"{nonContabilizzati} movimenti non ancora contabilizzati dalla banca non sono stati importati: " +
