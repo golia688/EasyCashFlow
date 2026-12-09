@@ -5,6 +5,66 @@
 
 
 -------------------------------------------------------------------------------
+ VERSIONE 1.3.1 (9 dicembre 2026)
+-------------------------------------------------------------------------------
+
+ 1. AVVISI SUI SALDI PIU' CHIARI ALL'INIZIO DEL FILE
+ ---------------------------------------------------
+
+ Alcune banche scelgono i movimenti dell'export in base alla data
+ valuta, ma li mettono nei giorni in base alla data contabile. Cosi' un
+ pagamento con la carta, un bollo o gli interessi registrati nei primi
+ giorni del file, ma con la valuta di prima, restano fuori: i saldi di
+ quei giorni non tornano, e a volte manca un giorno intero.
+
+ - Se quei movimenti li hai gia' importati con un export precedente,
+   il programma se ne accorge e non da' piu' nessun avviso.
+
+ - Altrimenti l'avviso dice in quali giorni e quanto manca, perche'
+   succede e come rimediare: importa un export che parta qualche giorno
+   prima (i movimenti gia' presenti non si caricano due volte).
+
+
+ 2. LOG CON I DATI IN CHIARO PER CAPIRE GLI IMPORTI CHE NON TORNANO
+ -----------------------------------------------------------------
+
+ Al livello Normale il log resta come prima, con importi e descrizioni
+ mascherati. I livelli Trace importazione e Trace-debug (icona del Log
+ in alto a destra) scrivono invece tutto in chiaro: importi, saldi,
+ descrizioni, IBAN e numeri di conto, con tutti i calcoli fatti per
+ controllare i saldi di ogni giornata e il perche' di ogni avviso.
+
+ - Prima di attivarli una finestra chiede conferma e dice dove sono i
+   log, e se la cartella e' dentro OneDrive (che li copia nel cloud).
+
+ - Quando torni a Normale, il programma propone di cancellare i file di
+   log con i dati in chiaro. Alla prossima apertura il log riparte
+   comunque da Normale.
+
+
+ 3. CAUSALI DEI FILE EXCEL RICONOSCIUTE MEGLIO
+ ---------------------------------------------
+
+ Nei movimenti importati dai file Excel il programma riconosce meglio
+ commissioni, canoni delle carte, pagamenti con carta di credito e con
+ carta di debito o online, fondi e piani di accumulo, titoli e pedaggi.
+ Vale per i movimenti importati da ora in poi.
+
+
+-------------------------------------------------------------------------------
+ COME AGGIORNARE
+-------------------------------------------------------------------------------
+
+Dalla 1.2.x o dalla 1.3.0: chiudi EasyCashFlow, estrai il nuovo .zip
+nella STESSA cartella del programma e conferma di sostituire i file.
+Dati, password e impostazioni restano. Controlla in Aiuto > Informazioni
+che la versione sia la 1.3.1.
+
+Da una versione precedente alla 1.2.0: segui prima le istruzioni della
+1.2.0, qui sotto (backup, poi controllo dei gruppi di causali).
+
+
+-------------------------------------------------------------------------------
  VERSIONE 1.3.0 (12 novembre 2026)
 -------------------------------------------------------------------------------
 

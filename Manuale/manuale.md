@@ -526,6 +526,12 @@ No. I movimenti già presenti vengono riconosciuti e non si duplicano. Nel riepi
 
 Sono pagamenti, di solito con la carta, che la banca ha già registrato ma non ancora completato. Se scarichi l'export proprio in quei giorni, la banca ne tiene conto nel saldo ma non li mette nel file. Il programma te lo segnala con un avviso e non perde niente: quei movimenti arriveranno con l'export successivo, quando la banca li avrà completati.
 
+**Un avviso dice che nei primi giorni del file "mancano" delle uscite. Cosa vuol dire?**
+
+Alcune banche scelgono i movimenti dell'export in base alla **data valuta**, ma li mettono nei giorni in base alla **data contabile**. Così un pagamento con la carta fatto il 30 settembre e registrato il 5 ottobre resta fuori da un export che parte dal 2 ottobre, anche se il saldo del 5 ottobre lo comprende: i conti di quel giorno non tornano, e a volte manca un giorno intero. Capita con pagamenti con la carta, bolli e interessi.
+
+Se quei movimenti li hai già importati con un export precedente, il programma se ne accorge e non ti dice niente. Altrimenti l'avviso ti dice quanto manca e in quali giorni: per recuperarli, importa un export che parta qualche giorno prima. I movimenti già presenti non si caricano due volte.
+
 **Perché il saldo nelle analisi è vuoto o parte da una certa data?**
 
 Il saldo si salva ogni volta che importi un file, per le giornate di quel file. Se vuoi lo storico completo, importa di nuovo anche i file più vecchi: i movimenti risulteranno "già presenti", ma i saldi verranno aggiunti. Un file Excel ha i saldi solo se ha la colonna del saldo, oppure se all'importazione scrivi il saldo del conto dopo l'ultimo movimento.
@@ -584,7 +590,7 @@ Quando scrivi la password la chiave viene riaperta e resta **nella memoria del c
 
 - i **file** che scarichi dalla banca (CBI di testo o XML, oppure Excel): restano in chiaro dove li hai salvati (vedi sotto);
 - il file `preferenze.json`: contiene solo le scelte di [Aspetto](app:aspetto) e i giorni dei log, che servono prima della password e non dicono niente dei tuoi soldi;
-- i **log**: non sono cifrati, ma non contengono i dati dei tuoi movimenti (vedi più avanti).
+- i **log**: non sono cifrati; al livello Normale non contengono i dati dei tuoi movimenti, ai livelli Trace sì (vedi più avanti).
 
 **Dove mettere il programma**
 
@@ -616,7 +622,9 @@ Il menu **Impostazioni > Dati > [Percorso dati](app:percorso)** mostra dove sono
 
 Se qualcosa non va come ti aspetti, il log aiuta a capire cosa è successo. Dall'icona del **Log** in alto a destra (il foglio, con il suggerimento "Log") puoi aprire il file di oggi o la cartella. Lascia il livello su **Normale**, a meno che non ti venga chiesto di cambiarlo per cercare un problema.
 
-Dalla versione 0.9.3 il log **non contiene più i dati dei tuoi movimenti**: restano le date, i codici delle causali e i numeri che servono a capire un problema, ma gli importi diventano per esempio `-#.###,##`, le descrizioni `[34 car. #a3f9]` (quanti caratteri e un codice che non permette di risalire al testo) e del conto e dell'IBAN si vedono solo le ultime quattro cifre. Così puoi mandare un file di log a chi ti aiuta senza consegnargli i tuoi movimenti.
+Al livello **Normale** il log **non contiene i dati dei tuoi movimenti**: restano le date, i codici delle causali e i numeri che servono a capire un problema, ma gli importi diventano per esempio `-#.###,##`, le descrizioni `[34 car. #a3f9]` (quanti caratteri e un codice che non permette di risalire al testo) e del conto e dell'IBAN si vedono solo le ultime quattro cifre. Così puoi mandare un file di log a chi ti aiuta senza consegnargli i tuoi movimenti.
+
+Dalla versione 1.3.1 i livelli **Trace importazione** e **Trace-debug** scrivono invece **tutto in chiaro**: importi, saldi, descrizioni, IBAN e numeri di conto, con tutti i calcoli che il programma fa per controllare i saldi di ogni giornata. Servono quando un avviso dice che degli importi non tornano e bisogna capire esattamente perché. Prima di attivarli una finestra ti chiede conferma e ti dice dove sono i log (e se la cartella è dentro OneDrive, che li copia nel cloud); finché sono attivi, in alto compare "DATI IN CHIARO". Quando torni a Normale il programma ti propone di cancellare i file di log con i dati in chiaro; alla prossima apertura il log riparte comunque da Normale. Prima di mandare a qualcuno un log scritto in Trace, rileggilo.
 
 **Uscire**
 
