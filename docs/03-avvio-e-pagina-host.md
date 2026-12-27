@@ -80,7 +80,7 @@ Nello stesso file c'è la schermata di avvio nativa (`schermataAvvio`). `MainWin
 | `OutputType` `WinExe` | Applicazione Windows con interfaccia grafica, senza console |
 | `TargetFramework` `net10.0-windows10.0.19041.0` | .NET 10 più la versione minima di Windows, necessaria a WebView2 |
 | `UseWPF` | Abilita WPF |
-| `Version` | La versione (1.2.1 dal 10/11 sera, con il trascinamento delle colonne dei file Excel corretto; 1.2.0 dal 10/11, con l'importazione dei file Excel e i gruppi per causale CBI; 1.1.0 dal 08/11, con l'importazione dei file XML CBI; 1.0.1 dal 07/11; la 1.0.0, dello stesso giorno, è la prima definitiva); la data della build si aggiunge da sola (`DataBuild`) |
+| `Version` | La versione (1.3.1 dal 09/12, con gli avvisi sui saldi all'inizio del file, il log in chiaro in Trace e Trace-debug e le causali Excel migliorate; 1.3.0 dal 12/11, con gli stili dei grafici e dei riquadri, il rosso sotto lo zero e l'IBAN obbligatorio; 1.2.1 dal 10/11 sera, con il trascinamento delle colonne dei file Excel corretto; 1.2.0 dal 10/11, con l'importazione dei file Excel e i gruppi per causale CBI; 1.1.0 dal 08/11, con l'importazione dei file XML CBI; 1.0.1 dal 07/11; la 1.0.0, dello stesso giorno, è la prima definitiva); la data della build si aggiunge da sola (`DataBuild`) |
 | `ApplicationIcon` | L'icona dell'eseguibile |
 | `SatelliteResourceLanguages` `it` | Solo le traduzioni italiane dei messaggi di sistema nella pubblicazione |
 | `EmbeddedResource` `Manuale\manuale.md` | Il manuale dentro l'eseguibile |

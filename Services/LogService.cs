@@ -141,6 +141,7 @@ public class LogService
                     nonEliminati++;     // per esempio aperto in un editor
                 }
             }
+            _fileSegnato = null;
         }
 
         Info($"Nuovo database: log precedenti cancellati ({eliminati} file)");
