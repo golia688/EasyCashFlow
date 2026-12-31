@@ -63,10 +63,10 @@
              SortMode="SortMode.Single" Dense="true" Hover="true" Striped="true" Class="mt-1">
     <Columns>
         <SelectColumn T="MovimentoCbi" />
-        @if (_conti.Count > 1)
+        @if (MostraConto)
         {
             <PropertyColumn Property="x => x.Conto" Title="Conto" InitialDirection="@Direzione("Conto")">
-                <CellTemplate>@_conti.GetValueOrDefault(context.Item.Conto, context.Item.Conto)</CellTemplate>
+                <CellTemplate>@VisualizzazioneConti.Nome(_conti, context.Item.Conto)</CellTemplate>
             </PropertyColumn>
         }
         @* colonne ordinabili: l'ordine lo fa la query (o, con "solo i movimenti nel grafico", OrdinaSelezione) *@
@@ -152,6 +152,9 @@
     private int _versioneGriglia;           // cambiandolo, la griglia riparte dalla pagina 1 con le caselle aggiornate
     private bool _inCorso;
     private Dictionary<string, string> _conti = [];
+    private bool MostraConto => Stato.SoloSelezione
+        ? _selezione.Select(m => m.Conto).Distinct().Count() > 1
+        : VisualizzazioneConti.PiuDiUnConto(_filtriAttivi.Conti, _conti.Count);
 
     private FiltriMovimenti _filtri { get => Stato.Filtri!; set => Stato.Filtri = value; }
     private FiltriMovimenti _filtriAttivi { get => Stato.FiltriAttivi!; set => Stato.FiltriAttivi = value; }
@@ -319,7 +322,12 @@
         var titolo = clic.Serie == "Flusso netto" ? $"Movimenti di {nomeMese}" : $"{clic.Serie} di {nomeMese}";
         Log.Debug($"Grafico personalizzato: {clic.Serie} di {mese:MM/yyyy}, {movimenti.Count} movimenti");
 
-        var parametri = new DialogParameters<DialogoMovimentiMese> { { d => d.Movimenti, movimenti } };
+        var parametri = new DialogParameters<DialogoMovimentiMese>
+        {
+            { d => d.Movimenti, movimenti },
+            { d => d.MostraConto, _selezione.Select(m => m.Conto).Distinct().Count() > 1 },
+            { d => d.NomiConti, _conti }
+        };
         await Dialoghi.ShowAsync<DialogoMovimentiMese>(titolo, parametri,
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true });
     }

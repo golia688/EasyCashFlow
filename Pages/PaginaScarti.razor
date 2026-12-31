@@ -98,10 +98,13 @@
         <SelectColumn T="MovimentoScartato" />
         <HierarchyColumn T="MovimentoScartato" />
         @* colonne ordinabili: l'ordine lo fa la query (OrdineGriglia), su tutti gli scarti del filtro *@
+        @if (MostraConto)
+        {
+            <PropertyColumn Property="x => x.Scartato.Conto" Title="Conto" InitialDirection="@Direzione("Conto")">
+                <CellTemplate>@NomeConto(context.Item.Scartato.Conto)</CellTemplate>
+            </PropertyColumn>
+        }
         <PropertyColumn Property="x => x.ScartatoIl" Title="Scartato il" Format="dd/MM/yyyy HH:mm" InitialDirection="@Direzione("ScartatoIl")" />
-        <PropertyColumn Property="x => x.Scartato.Conto" Title="Conto" InitialDirection="@Direzione("Conto")">
-            <CellTemplate>@NomeConto(context.Item.Scartato.Conto)</CellTemplate>
-        </PropertyColumn>
         <PropertyColumn Property="x => x.NomeFile" Title="File" InitialDirection="@Direzione("NomeFile")" />
         <PropertyColumn Property="x => x.RigaFile" Title="Riga" InitialDirection="@Direzione("RigaFile")" />
         <PropertyColumn Property="x => x.Scartato.DataContabile" Title="Data contabile" Format="dd/MM/yyyy" InitialDirection="@Direzione("DataContabile")" />
@@ -296,7 +299,9 @@
         _nomiConti = _conti.ToDictionary(c => c.Codice, c => c.Nome);
     }
 
-    private string NomeConto(string codice) => _nomiConti.GetValueOrDefault(codice, codice);
+    private string NomeConto(string codice) => VisualizzazioneConti.Nome(_nomiConti, codice);
+
+    private bool MostraConto => VisualizzazioneConti.PiuDiUnConto(_filtriAttivi.Conti, _conti.Count);
 
     // Testo nel campo del filtro: i nomi dei conti al posto dei codici, riassunti oltre i due.
     private string TestoConti(IReadOnlyList<string> scelti) =>

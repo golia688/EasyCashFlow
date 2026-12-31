@@ -3,6 +3,7 @@
 @using EasyCashFlow.Models
 @using EasyCashFlow.Services
 @inject AnalisiService Analisi
+@inject DatabaseService Database
 @inject ImpostazioniService Impostazioni
 
 @* Dettaglio di un indicatore della pagina Analisi: come si calcola, i movimenti che lo compongono,
@@ -179,7 +180,7 @@
     }
     else
     {
-        <TabellaMovimenti Movimenti="inclusi" Modificato="Ricarica" />
+        <TabellaMovimenti Movimenti="inclusi" MostraConto="MostraConto" NomiConti="_nomiConti" Modificato="Ricarica" />
     }
 </MudPaper>
 
@@ -195,7 +196,8 @@
             </TitleContent>
             <ChildContent>
                 <TabellaMovimenti Movimenti="esclusi.Select(e => e.Movimento).ToList()"
-                                  Motivi="esclusi.ToDictionary(e => e.Movimento, e => e.Motivo)" Modificato="Ricarica" />
+                                  Motivi="esclusi.ToDictionary(e => e.Movimento, e => e.Motivo)"
+                                  MostraConto="MostraConto" NomiConti="_nomiConti" Modificato="Ricarica" />
             </ChildContent>
         </MudExpansionPanel>
     </MudExpansionPanels>
@@ -264,6 +266,8 @@
     private decimal _totaleInclusi;
     private string? _gruppoFiltro;
     private IReadOnlyCollection<string> _conti = [];
+    private Dictionary<string, string> _nomiConti = [];
+    private bool MostraConto => VisualizzazioneConti.PiuDiUnConto(_conti, _nomiConti.Count);
 
     private bool MostraPercentuale => Indicatore is Indicatore.Entrate or Indicatore.Uscite;
 
@@ -290,6 +294,7 @@
         if (periodo is null) return;
 
         _conti = Periodo is null ? Analisi.ContiScelti : [];
+        _nomiConti = Database.ElencoConti().ToDictionary(c => c.Codice, c => c.Nome);
         // gli straordinari si escludono come nella pagina Analisi; non arrivando da lì (gruppi di causali), no
         _dettaglio = Analisi.Dettaglio(Indicatore, periodo, _conti, Periodo is null && Analisi.EscludiStraordinari);
         if (Ricorrenti is { } ricorrenti)

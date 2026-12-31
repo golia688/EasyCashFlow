@@ -60,9 +60,12 @@
         <SelectColumn T="MovimentoCbi" />
         @* colonne ordinabili cliccando l'intestazione: l'ordine lo fa la query (OrdineGriglia), su tutti i
            risultati del filtro, e resta con i filtri (StatoMovimenti) *@
-        <PropertyColumn Property="x => x.Conto" Title="Conto" InitialDirection="@Direzione("Conto")">
-            <CellTemplate>@NomeConto(context.Item.Conto)</CellTemplate>
-        </PropertyColumn>
+        @if (MostraConto)
+        {
+            <PropertyColumn Property="x => x.Conto" Title="Conto" InitialDirection="@Direzione("Conto")">
+                <CellTemplate>@NomeConto(context.Item.Conto)</CellTemplate>
+            </PropertyColumn>
+        }
         <PropertyColumn Property="x => x.DataContabile" Title="Data contabile" Format="dd/MM/yyyy" InitialDirection="@Direzione("DataContabile")" />
         <PropertyColumn Property="x => x.DataValuta" Title="Data valuta" Format="dd/MM/yyyy" InitialDirection="@Direzione("DataValuta")" />
         <PropertyColumn Property="x => x.Importo" Title="Importo (€)" InitialDirection="@Direzione("Importo")">
@@ -295,7 +298,9 @@
         _nomiConti = _conti.ToDictionary(c => c.Codice, c => c.Nome);
     }
 
-    private string NomeConto(string codice) => _nomiConti.GetValueOrDefault(codice, codice);
+    private string NomeConto(string codice) => VisualizzazioneConti.Nome(_nomiConti, codice);
+
+    private bool MostraConto => VisualizzazioneConti.PiuDiUnConto(_filtriAttivi.Conti, _conti.Count);
 
     private SortDirection Direzione(string campo) => OrdineGriglia.Direzione(Stato.Ordine, campo);
 

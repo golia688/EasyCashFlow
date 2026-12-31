@@ -1,6 +1,7 @@
 @using System.Globalization
 @using MudBlazor
 @using EasyCashFlow.Models
+@using EasyCashFlow.Services
 
 @* Grafico personalizzato: clic su una colonna o su un punto. Elenca i movimenti scelti di quel mese
    (solo le entrate, solo le uscite o tutti, secondo la serie cliccata), con il totale. *@
@@ -13,6 +14,12 @@
         <MudDataGrid T="MovimentoCbi" Items="Movimenti" Dense="true" Hover="true" Striped="true"
                      SortMode="SortMode.Single" RowsPerPage="25" Elevation="0">
             <Columns>
+                @if (MostraConto)
+                {
+                    <TemplateColumn T="MovimentoCbi" Title="Conto" Sortable="false">
+                        <CellTemplate>@VisualizzazioneConti.Nome(NomiConti, context.Item.Conto)</CellTemplate>
+                    </TemplateColumn>
+                }
                 <PropertyColumn Property="m => m.DataContabile" Title="Data contabile" Format="dd/MM/yyyy" />
                 <PropertyColumn Property="m => m.Importo" Title="Importo (€)" HeaderStyle="text-align: right;">
                     <CellTemplate>
@@ -46,6 +53,8 @@
 
     /// <summary>Già filtrati per mese e serie, in ordine di data.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<MovimentoCbi> Movimenti { get; set; } = [];
+    [Parameter] public bool MostraConto { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string> NomiConti { get; set; } = new Dictionary<string, string>();
 
     private decimal Totale => Movimenti.Sum(m => m.Importo);
 

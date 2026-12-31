@@ -247,11 +247,11 @@
                         @foreach (var mov in _ultimi)
                         {
                             <tr>
-                                <td style="white-space: nowrap;">@mov.DataContabile.ToString("dd/MM/yyyy")</td>
                                 @if (ContiMostrati.Count > 1)
                                 {
                                     <td class="mud-text-secondary" style="white-space: nowrap;">@NomeConto(mov.Conto)</td>
                                 }
+                                <td style="white-space: nowrap;">@mov.DataContabile.ToString("dd/MM/yyyy")</td>
                                 <td>@(mov.DescrizioneEstesa != "" ? mov.DescrizioneEstesa : mov.DescrizioneBreve)</td>
                                 <td style="text-align: right; white-space: nowrap;">
                                     <MudText Typo="Typo.body2" Class="importo" Color="@(mov.Importo < 0 ? Color.Error : Color.Success)">@mov.Importo.ToString("N2", Italiano)</MudText>

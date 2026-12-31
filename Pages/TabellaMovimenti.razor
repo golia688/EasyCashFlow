@@ -12,7 +12,7 @@
    dei movimenti trovati. Se riceve i Motivi, aggiunge la colonna con il motivo dell'esclusione. *@
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap" Class="mb-2">
-    <MudTextField T="string" @bind-Value="_testo" Placeholder="Cerca descrizione, causale, gruppo o importo"
+    <MudTextField T="string" @bind-Value="_testo" Placeholder="@(MostraConto ? "Cerca conto, descrizione, causale, gruppo o importo" : "Cerca descrizione, causale, gruppo o importo")"
                   Immediate="true" DebounceInterval="200" Clearable="true"
                   Adornment="Adornment.Start" AdornmentIcon="@Impostazioni.Icona(nameof(Icons.Material.Filled.Search))"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 320px; padding-top: 4px;" />
@@ -32,6 +32,12 @@
 <MudDataGrid T="MovimentoAnalisi" Items="Filtrati" Dense="true" Hover="true" Striped="true"
              SortMode="SortMode.Single" RowsPerPage="25" Elevation="0">
     <Columns>
+        @if (MostraConto)
+        {
+            <TemplateColumn T="MovimentoAnalisi" Title="Conto" Sortable="false">
+                <CellTemplate>@VisualizzazioneConti.Nome(NomiContiEffettivi, context.Item.Conto)</CellTemplate>
+            </TemplateColumn>
+        }
         <PropertyColumn Property="m => m.Data" Title="Data" Format="dd/MM/yyyy" InitialDirection="SortDirection.Descending" />
         <PropertyColumn Property="m => m.Gruppo" Title="Gruppo" />
         <PropertyColumn Property="m => m.Tipo" Title="Tipo" />
@@ -84,8 +90,14 @@
 
     [Parameter, EditorRequired] public IReadOnlyList<MovimentoAnalisi> Movimenti { get; set; } = [];
     [Parameter] public IReadOnlyDictionary<MovimentoAnalisi, string>? Motivi { get; set; }
+    [Parameter] public bool MostraConto { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string>? NomiConti { get; set; }
     /// <summary>Dopo aver cambiato straordinario o tipo di un movimento: la pagina ricalcola i numeri.</summary>
     [Parameter] public EventCallback Modificato { get; set; }
+
+    private IReadOnlyDictionary<string, string>? _nomiContiLocali;
+    private IReadOnlyDictionary<string, string> NomiContiEffettivi =>
+        NomiConti ?? (_nomiContiLocali ??= Database.ElencoConti().ToDictionary(c => c.Codice, c => c.Nome));
 
     private async Task CambiaStraordinario(MovimentoAnalisi movimento, bool straordinario)
     {
@@ -123,13 +135,13 @@
     // La lista filtrata si ricalcola solo quando cambiano movimenti o filtri: passare alla griglia una
     // lista nuova a ogni disegno le farebbe perdere la pagina in cui ci si trova.
     private List<MovimentoAnalisi>? _filtrati;
-    private (IReadOnlyList<MovimentoAnalisi>, string?, DateTime?, DateTime?) _chiaveFiltrati;
+    private (IReadOnlyList<MovimentoAnalisi>, string?, DateTime?, DateTime?, bool) _chiaveFiltrati;
 
     private List<MovimentoAnalisi> Filtrati
     {
         get
         {
-            var chiave = (Movimenti, _testo, _date?.Start, _date?.End);
+            var chiave = (Movimenti, _testo, _date?.Start, _date?.End, MostraConto);
             if (_filtrati is null || !chiave.Equals(_chiaveFiltrati))
             {
                 _filtrati = Filtra();
@@ -139,12 +151,14 @@
         }
     }
 
-    // Il testo si cerca nelle descrizioni, nella causale, nel gruppo e nell'importo scritto all'italiana
-    // ("325,40" trova un movimento di 325,40 €). Le date sono quelle contabili, estremi compresi.
+    // Il testo si cerca nelle descrizioni, nella causale, nel gruppo, nell'importo scritto all'italiana
+    // ("325,40" trova un movimento di 325,40 €) e, se la colonna è visibile, nel nome del conto.
+    // Le date sono quelle contabili, estremi compresi.
     private List<MovimentoAnalisi> Filtra() => Movimenti.Where(m =>
     {
         var testo = _testo?.Trim();
         var testoOk = string.IsNullOrEmpty(testo)
+            || (MostraConto && VisualizzazioneConti.Nome(NomiContiEffettivi, m.Conto).Contains(testo, StringComparison.CurrentCultureIgnoreCase))
             || m.DescrizioneEstesa.Contains(testo, StringComparison.CurrentCultureIgnoreCase)
             || m.DescrizioneBreve.Contains(testo, StringComparison.CurrentCultureIgnoreCase)
             || m.Causale.Contains(testo, StringComparison.OrdinalIgnoreCase)

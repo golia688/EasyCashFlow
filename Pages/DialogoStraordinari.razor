@@ -28,7 +28,7 @@
                 totale <span class="importo">@_straordinari.Sum(m => m.Importo).ToString("N2", Italiano) €</span>.
                 Per togliere l'etichetta usa il menu ⋮ in fondo alla riga.
             </MudText>
-            <TabellaMovimenti Movimenti="_straordinari" Modificato="Ricarica" />
+            <TabellaMovimenti Movimenti="_straordinari" MostraConto="_mostraConto" NomiConti="_nomiConti" Modificato="Ricarica" />
         }
         <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
             Per vedere gli straordinari di tutti i periodi: pagina Movimenti, filtro "Straordinari e tipo scelto".
@@ -47,13 +47,19 @@
     [Parameter] public IReadOnlyCollection<string> Conti { get; set; } = [];
 
     private List<MovimentoAnalisi> _straordinari = [];
+    private Dictionary<string, string> _nomiConti = [];
+    private bool _mostraConto;
     private bool _modificato;
 
     protected override void OnInitialized() => Carica();
 
-    private void Carica() =>
+    private void Carica()
+    {
+        _nomiConti = Database.ElencoConti().ToDictionary(c => c.Codice, c => c.Nome);
+        _mostraConto = VisualizzazioneConti.PiuDiUnConto(Conti, _nomiConti.Count);
         _straordinari = Database.MovimentiPerAnalisi(Periodo.Dal, Periodo.Al, Conti)
                                 .Where(m => m.Straordinario).OrderByDescending(m => m.Data).ToList();
+    }
 
     // un movimento non più straordinario sparisce dall'elenco; la pagina ricalcolerà alla chiusura
     private void Ricarica()

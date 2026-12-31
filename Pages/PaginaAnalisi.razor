@@ -256,6 +256,10 @@
         <MudSimpleTable Dense="true" Hover="true" Elevation="0">
             <thead>
                 <tr>
+                    @if (MostraConto)
+                    {
+                        <th>Conto</th>
+                    }
                     <th>Data</th>
                     <th>Gruppo</th>
                     <th>Descrizione</th>
@@ -266,6 +270,10 @@
                 @foreach (var m in r.MovimentiMaggiori)
                 {
                     <tr>
+                        @if (MostraConto)
+                        {
+                            <td class="mud-text-secondary" style="white-space: nowrap;">@NomeConto(m.Conto)</td>
+                        }
                         <td>@m.Data.ToString("dd/MM/yyyy")</td>
                         <td>@m.Gruppo</td>
                         <td>@(m.DescrizioneEstesa != "" ? m.DescrizioneEstesa : m.DescrizioneBreve)</td>
@@ -331,6 +339,7 @@
     private string TestoConti(IReadOnlyList<string> scelti) =>
         scelti.Count <= 2 ? string.Join(", ", scelti.Select(NomeConto)) : $"{scelti.Count} conti selezionati";
     private IReadOnlyCollection<string> _contiScelti = [];
+    private bool MostraConto => VisualizzazioneConti.PiuDiUnConto(_contiScelti, _conti.Count);
     private RisultatoAnalisi? _risultato;
 
     // le opzioni dei grafici dipendono dai dati e dal tema: si ricalcolano quando cambia uno dei due

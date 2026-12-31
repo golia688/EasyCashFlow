@@ -74,7 +74,7 @@ Tutti registrati come **Singleton**: un'unica istanza per tutta la vita dell'app
 
 Oltre ai nostri, quelli delle librerie: `AddWpfBlazorWebView()` (Blazor dentro WPF), `AddMudServices()` (MudBlazor: `ISnackbar`, `IDialogService`…; con le notifiche accorciate a 150 ms di animazione e al massimo tre insieme), e in Debug `AddBlazorWebViewDeveloperTools()`.
 
-Non sono servizi, ma classi statiche usate dappertutto: `PercorsiDati` (dove stanno i file), `Mascherato`, `ConsigliPassword`, `OpzioniGrafici` (le opzioni dei grafici ECharts).
+Non sono servizi, ma classi statiche usate dappertutto: `PercorsiDati` (dove stanno i file), `Mascherato`, `ConsigliPassword`, `OpzioniGrafici` (le opzioni dei grafici ECharts), `VisualizzazioneConti` (quando mostrare la colonna del conto e come risolverne il nome nelle griglie).
 
 ## Servizi che usano altri servizi
 

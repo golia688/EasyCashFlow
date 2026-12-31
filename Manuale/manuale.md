@@ -78,7 +78,7 @@ Quanti movimenti, importazioni, conti, causali CBI, gruppi e saldi ci sono. Alcu
 
 **Ultima importazione e ultimi movimenti**
 
-Il riepilogo dell'ultimo file importato, con il pulsante per importarne un altro, e gli ultimi movimenti arrivati.
+Il riepilogo dell'ultimo file importato, con il pulsante per importarne un altro, e gli ultimi movimenti arrivati (quando sono selezionati più conti, la prima colonna indica il nome del conto).
 
 Se l'ultimo movimento ha più di una settimana, in alto compare un promemoria: è il momento di scaricare un export nuovo dalla banca.
 
@@ -319,7 +319,7 @@ Quando metti 500 € in un fondo, quei soldi non sono spariti: hanno solo cambia
 - **Dove vanno i soldi** e **Da dove arrivano**: le uscite e le entrate divise per gruppo. Nello stile **classico** sono barre orizzontali, dalla più grande, con l'importo accanto: le più facili da confrontare. Nello stile **moderno** sono grafici a **rosa**: ogni gruppo è uno spicchio, e più è lungo più sono i soldi. Il gruppo più grande ha il colore più scuro (rosso per le uscite, verde per le entrate), il più piccolo il più tenue; "Altro" è grigio. Accanto a ogni spicchio leggi il nome del gruppo, l'importo e la percentuale sul totale.
 - **Spese ricorrenti e variabili**: le spese fisse (mutuo, bollette, tasse) e tutte le altre.
 - **Flusso netto cumulato**: quanto hai messo da parte dall'inizio dell'anno, a confronto con l'anno prima. Se la linea sale, in quel mese è entrato più di quanto è uscito; se scende, hai speso più di quanto è entrato.
-- **Movimenti più grandi**: in fondo alla pagina, i dieci movimenti più grandi del periodo, entrate e uscite.
+- **Movimenti più grandi**: in fondo alla pagina, i dieci movimenti più grandi del periodo, entrate e uscite. Come nelle altre tabelle e griglie di movimenti del programma (Movimenti, Scarti, dettagli delle analisi, straordinari, grafico personalizzato), quando sono selezionati più conti compare come prima colonna il nome del conto.
 
 Passando con il mouse su un grafico vedi i valori precisi.
 
